@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Activity,
   HeartPulse,
@@ -52,6 +52,9 @@ export function BiologyView({
     string | null
   >(null);
 
+  const sleepStripRef = useRef<HTMLDivElement | null>(null);
+  const recoveryStripRef = useRef<HTMLDivElement | null>(null);
+
   const activeNight =
     (selectedNightDate
       ? data.sleepDays.find((n) => n.date === selectedNightDate)
@@ -75,6 +78,29 @@ export function BiologyView({
     (activeRecoveryDay
       ? data.hrvDays.find((h) => h.date === activeRecoveryDay.date)
       : undefined) ?? data.hrvDays[data.hrvDays.length - 1];
+
+  const lastSleepDate = data.sleepDays[data.sleepDays.length - 1]?.date ?? "";
+  const lastRecoveryDate =
+    recoveryDays[recoveryDays.length - 1]?.date ?? "";
+
+  useEffect(() => {
+    const el =
+      subTab === "sleep"
+        ? sleepStripRef.current
+        : subTab === "recovery"
+          ? recoveryStripRef.current
+          : null;
+    if (!el) return;
+    requestAnimationFrame(() => {
+      el.scrollLeft = el.scrollWidth;
+    });
+  }, [
+    subTab,
+    data.sleepDays.length,
+    lastSleepDate,
+    recoveryDays.length,
+    lastRecoveryDate,
+  ]);
 
   const sleepChartData = data.sleepDays.map((d) => ({
     date: d.date.slice(5),
@@ -151,7 +177,7 @@ export function BiologyView({
         <div className="space-y-4">
           {/* Night Selector Strip */}
           {data.sleepDays.length > 0 ? (
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            <div ref={sleepStripRef} className="flex gap-2 overflow-x-auto pb-1">
               {data.sleepDays.map((night) => {
                 const isActive = activeNight?.date === night.date;
                 return (
@@ -332,7 +358,7 @@ export function BiologyView({
         <div className="space-y-4">
           {/* Recovery Day Selector Strip (same bubble style as Sleep tab) */}
           {recoveryDays.length > 0 ? (
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            <div ref={recoveryStripRef} className="flex gap-2 overflow-x-auto pb-1">
               {recoveryDays.map((day) => {
                 const isActive = activeRecoveryDay?.date === day.date;
                 const activeClasses =
