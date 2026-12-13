@@ -155,14 +155,19 @@ export interface MenstruationSummary {
 export interface DailyLoadPoint {
   date: string;
   load: number;
+  baseFitness?: number; // Long-Term Load (CTL)
+  loadImpact?: number; // Short-Term Load (ATL)
+  loadRatio?: number; // Load Ratio (ATL / CTL)
+  comment?: string; // e.g., "Performance", "Maintaining"
   targetMin?: number;
   targetMax?: number;
 }
 
 export interface TrainingLoadAssessment {
   weeklyLoad?: number;
-  baseFitness?: number; // CTL
-  loadImpact?: number; // ATL
+  baseFitness?: number; // CTL (Long-Term Load)
+  loadImpact?: number; // ATL (Short-Term Load)
+  loadRatio?: number; // Load Ratio (ATL / CTL)
   intensityTrend?: number;
   statusLabel?: string;
   recommendation?: string;

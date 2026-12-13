@@ -13,6 +13,7 @@ import {
   parseSleepHrv,
   parseSleepOverview,
   parseSportRecords,
+  parseTrainingLoadAssessment,
 } from "../parsers";
 import {
   decryptPayload,
@@ -146,6 +147,54 @@ Average Heart Rate: 162 bpm`;
     );
     assert.equal(check?.spo2, 98);
     assert.equal(check?.respirationRate, 14.2);
+
+    const escapedFit = parseFitnessAssessment(
+      '"VO2max: 49\\nRunning Level: 71\\nThreshold Pace: 5:24 /km\\n5 km Prediction: 26:01\\n10 km Prediction: 54:37\\nHalf Marathon Prediction: 2:03:51\\nMarathon Prediction: 4:24:50"',
+    );
+    assert.equal(escapedFit?.vo2max, 49);
+    assert.equal(escapedFit?.thresholdPace, "5:24 /km");
+    assert.equal(escapedFit?.racePredictions.length, 4);
+    assert.equal(escapedFit?.racePredictions[0].predictedTime, "26:01");
+    assert.equal(escapedFit?.racePredictions[0].pace, "5:12 /km");
+    assert.equal(escapedFit?.racePredictions[2].predictedTime, "2:03:51");
+  });
+
+  it("parses live COROS EU queryTrainingLoadAssessment format and sorts chronologically", () => {
+    const sample = `Training Load Assessment
+========================
+
+2026-12-13
+Comment: Performance
+Short-Term Load: 34
+Long-Term Load: 56
+Load Ratio: 0.60
+
+2026-12-12
+Comment: Performance
+Short-Term Load: 40
+Long-Term Load: 58
+Load Ratio: 0.68
+
+2026-12-07
+Comment: Maintaining
+Short-Term Load: 57
+Long-Term Load: 62
+Load Ratio: 0.91`;
+
+    const parsed = parseTrainingLoadAssessment(sample);
+    assert.ok(parsed);
+    assert.equal(parsed.baseFitness, 56);
+    assert.equal(parsed.loadImpact, 34);
+    assert.equal(parsed.loadRatio, 0.6);
+    assert.equal(parsed.statusLabel, "Performance");
+    assert.equal(parsed.dailyLoadSeries.length, 3);
+    // Chronological ascending order (oldest -> newest)
+    assert.equal(parsed.dailyLoadSeries[0].date, "2026-12-07");
+    assert.equal(parsed.dailyLoadSeries[0].load, 57);
+    assert.equal(parsed.dailyLoadSeries[0].baseFitness, 62);
+    assert.equal(parsed.dailyLoadSeries[2].date, "2026-12-13");
+    assert.equal(parsed.dailyLoadSeries[2].load, 34);
+    assert.equal(parsed.dailyLoadSeries[2].baseFitness, 56);
   });
 });
 

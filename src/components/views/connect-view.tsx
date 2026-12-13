@@ -576,6 +576,45 @@ export function ConnectView({
                   </div>
                 </GlassAccordionContent>
               </GlassAccordionItem>
+
+              <GlassAccordionItem value="diagnostics">
+                <GlassAccordionTrigger>
+                  Diagnostics & Réponses brutes de la dernière synchro
+                </GlassAccordionTrigger>
+                <GlassAccordionContent>
+                  <div className="max-h-60 space-y-2 overflow-y-auto pr-1 font-mono text-[11px]">
+                    {Object.keys(data.toolErrors).length > 0 ? (
+                      <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2 text-rose-200">
+                        <div className="font-semibold">Erreurs outils :</div>
+                        {Object.entries(data.toolErrors).map(([k, v]) => (
+                          <div key={k}>
+                            {k}: {v}
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                    {Object.keys(data.rawResponses).length > 0 ? (
+                      Object.entries(data.rawResponses).map(([k, v]) => (
+                        <div
+                          key={k}
+                          className="rounded-lg border border-white/10 bg-black/30 p-2"
+                        >
+                          <div className="font-semibold text-emerald-300">
+                            {k}
+                          </div>
+                          <pre className="mt-1 whitespace-pre-wrap text-[10px] text-slate-300">
+                            {v.slice(0, 600)}
+                          </pre>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="text-slate-400">
+                        Aucune réponse brute (Mode Démo actif).
+                      </div>
+                    )}
+                  </div>
+                </GlassAccordionContent>
+              </GlassAccordionItem>
             </GlassAccordion>
           </div>
         </div>

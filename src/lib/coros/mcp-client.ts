@@ -74,6 +74,31 @@ function parseMcpResponseBody(rawText: string, contentType: string): Record<stri
   return JSON.parse(rawText) as Record<string, unknown>;
 }
 
+function unwrapMcpText(input: string): string {
+  let current = input.trim();
+  for (let i = 0; i < 2; i += 1) {
+    if (current.startsWith('"') && current.endsWith('"')) {
+      try {
+        const parsed = JSON.parse(current);
+        if (typeof parsed === "string") {
+          current = parsed.trim();
+          continue;
+        }
+      } catch {
+        // Not valid JSON string literal
+      }
+    }
+    break;
+  }
+  if (!current.includes("\n") && current.includes("\\n")) {
+    current = current
+      .replace(/\\r\\n/g, "\n")
+      .replace(/\\n/g, "\n")
+      .replace(/\\t/g, "\t");
+  }
+  return current;
+}
+
 export class CorosMcpError extends Error {
   status?: number;
   constructor(message: string, status?: number) {
@@ -257,18 +282,19 @@ export class CorosMcpClient {
     if (Array.isArray(result.content)) {
       for (const block of result.content) {
         if (typeof block?.text === "string" && block.text.trim()) {
-          textParts.push(block.text);
+          textParts.push(unwrapMcpText(block.text));
         } else if (block && typeof block === "object" && block.type !== "text") {
           textParts.push(JSON.stringify(block));
         }
       }
     }
 
-    const rawText =
+    const rawText = unwrapMcpText(
       textParts.join("\n").trim() ||
-      (result.structuredContent !== undefined
-        ? JSON.stringify(result.structuredContent, null, 2)
-        : "");
+        (result.structuredContent !== undefined
+          ? JSON.stringify(result.structuredContent, null, 2)
+          : ""),
+    );
 
     const outcome = {
       rawText,

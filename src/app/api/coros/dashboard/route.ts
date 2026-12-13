@@ -34,12 +34,12 @@ function toCompactDate(isoDate?: string | null): string | undefined {
 
 export async function GET(request: NextRequest) {
   const daysParam = Number.parseInt(
-    request.nextUrl.searchParams.get("days") || "7",
+    request.nextUrl.searchParams.get("days") || "14",
     10,
   );
   const days = Number.isFinite(daysParam)
     ? Math.max(1, Math.min(30, daysParam))
-    : 7;
+    : 14;
   const hrvDaysWindow = Math.min(7, days);
   const requestedDate = normalizeDateIso(
     request.nextUrl.searchParams.get("date") || new Date().toISOString().slice(0, 10),
@@ -57,6 +57,10 @@ export async function GET(request: NextRequest) {
   const startDt = new Date(`${requestedDate}T12:00:00Z`);
   startDt.setUTCDate(startDt.getUTCDate() - (days - 1));
   const compactStart = startDt.toISOString().slice(0, 10).replace(/-/g, "");
+
+  const actStartDt = new Date(`${requestedDate}T12:00:00Z`);
+  actStartDt.setUTCDate(actStartDt.getUTCDate() - 30);
+  const compactActivityStart = actStartDt.toISOString().slice(0, 10).replace(/-/g, "");
 
   const toolCalls = {
     recovery: () => client.callTool("queryRecoveryStatus", {}, { forceRefresh }),
@@ -85,7 +89,7 @@ export async function GET(request: NextRequest) {
     stressSeries: () =>
       client.callTool(
         "queryStressTimeSeries",
-        compactEnd ? { startDate: compactEnd, endDate: compactEnd } : { days: 1 },
+        { days: Math.min(3, days) },
         { forceRefresh },
       ),
     healthCheck: () =>
@@ -106,8 +110,8 @@ export async function GET(request: NextRequest) {
       client.callTool(
         "querySportRecords",
         compactEnd
-          ? { startDate: compactStart, endDate: compactEnd, limit: 25 }
-          : { limit: 25 },
+          ? { startDate: compactActivityStart, endDate: compactEnd, limit: 40 }
+          : { limit: 40 },
         { forceRefresh },
       ),
     schedule: () =>
