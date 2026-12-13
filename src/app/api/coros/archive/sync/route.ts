@@ -191,7 +191,7 @@ export async function POST(request: NextRequest) {
           restingHr: () =>
             client.callTool(
               "queryRestingHeartRate",
-              { days: spanDays },
+              { days: Math.max(30, spanDays) },
               { forceRefresh: true },
             ),
           avgHr: () =>
@@ -275,10 +275,32 @@ export async function POST(request: NextRequest) {
     structuredMap.sleep,
   );
   const hrvDays = parseSleepHrv(rawResponses.hrv || "", structuredMap.hrv);
-  const restingHrDays = parseHeartRateTrend(
+  let restingHrDays = parseHeartRateTrend(
     rawResponses.restingHr || "",
     structuredMap.restingHr,
   );
+  if (mode === "backfill" && restingHrDays.length === 0) {
+    const daysFromToday = Math.min(
+      90,
+      Math.max(30, daysBetweenInclusive(startDate, todayIso)),
+    );
+    try {
+      const fallbackRes = await client.callTool(
+        "queryRestingHeartRate",
+        { days: daysFromToday },
+        { forceRefresh: true },
+      );
+      if (!fallbackRes.isError) {
+        restingHrDays = parseHeartRateTrend(
+          fallbackRes.rawText,
+          fallbackRes.structuredContent,
+        );
+        delete toolErrors.restingHr;
+      }
+    } catch {
+      // Keep original error if fallback also fails
+    }
+  }
   const avgHrDays = parseHeartRateTrend(
     rawResponses.avgHr || "",
     structuredMap.avgHr,

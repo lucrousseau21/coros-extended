@@ -251,14 +251,32 @@ export function mergeDashboardWithArchive(input: MergeDashboardArchiveInput) {
     requestedDate,
   );
   const restingHrDays = mergeDateKeyedSeries(
-    archivedDailyRecords.map((r) => r.restingHr),
-    live.restingHrDays,
+    archivedDailyRecords.map((r) =>
+      r.restingHr ??
+      (r.dailyHealth?.restingHr
+        ? { date: r.date, bpm: r.dailyHealth.restingHr }
+        : undefined),
+    ),
+    live.restingHrDays.length > 0
+      ? live.restingHrDays
+      : live.dailyHealth
+          .filter((d) => d.restingHr && d.restingHr > 0)
+          .map((d) => ({ date: d.date, bpm: d.restingHr! })),
     windowStart,
     requestedDate,
   );
   const avgHrDays = mergeDateKeyedSeries(
-    archivedDailyRecords.map((r) => r.avgHr),
-    live.avgHrDays,
+    archivedDailyRecords.map((r) =>
+      r.avgHr ??
+      (r.dailyHealth?.avgHr
+        ? { date: r.date, bpm: r.dailyHealth.avgHr }
+        : undefined),
+    ),
+    live.avgHrDays.length > 0
+      ? live.avgHrDays
+      : live.dailyHealth
+          .filter((d) => d.avgHr && d.avgHr > 0)
+          .map((d) => ({ date: d.date, bpm: d.avgHr! })),
     windowStart,
     requestedDate,
   );

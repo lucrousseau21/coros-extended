@@ -637,8 +637,14 @@ export function parseDailyHealthData(
     const steps = extractNumber(block, /Steps\s*:\s*([\d,]+)/i);
     const calories = extractNumber(block, /Calories\s*:\s*(\d+(?:\.\d+)?)/i);
     const workoutStr = block.match(/Workout(?:\s*Duration)?\s*:\s*([^\n]+)/i)?.[1];
-    const restingHr = extractNumber(block, /Resting\s*HR\s*:\s*(\d+)/i);
-    const avgHr = extractNumber(block, /Average\s*HR\s*:\s*(\d+)/i);
+    const restingHr = extractNumber(
+      block,
+      /Resting\s*(?:HR|Heart\s*Rate)\s*:\s*(\d+)/i,
+    );
+    const avgHr = extractNumber(
+      block,
+      /(?:Average|Avg)\s*(?:HR|Heart\s*Rate)\s*:\s*(\d+)/i,
+    );
     const avgStress = extractNumber(block, /(?:Average\s*)?Stress\s*:\s*(\d+)/i);
 
     days.push({

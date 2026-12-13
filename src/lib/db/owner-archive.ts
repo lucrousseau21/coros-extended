@@ -705,7 +705,15 @@ export async function saveParsedCorosBatchToArchive(
     if (isIsoDate(item.date)) touch(item.date).stress = item;
   }
   for (const item of params.dailyHealth) {
-    if (isIsoDate(item.date)) touch(item.date).dailyHealth = item;
+    if (!isIsoDate(item.date)) continue;
+    const rec = touch(item.date);
+    rec.dailyHealth = item;
+    if (!rec.restingHr && item.restingHr && item.restingHr > 0) {
+      rec.restingHr = { date: item.date, bpm: item.restingHr };
+    }
+    if (!rec.avgHr && item.avgHr && item.avgHr > 0) {
+      rec.avgHr = { date: item.date, bpm: item.avgHr };
+    }
   }
   for (const item of params.trainingLoad?.dailyLoadSeries ?? []) {
     if (isIsoDate(item.date)) touch(item.date).loadPoint = item;
