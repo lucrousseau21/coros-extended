@@ -725,13 +725,37 @@ export function parseMenstruationCycles(
   return { phase, status, nextPeriodDate, rawText };
 }
 
+function computeRacePace(timeStr: string, distanceKm: number): string | undefined {
+  const parts = timeStr.split(":").map(Number);
+  if (parts.some((n) => !Number.isFinite(n))) return undefined;
+  let totalSeconds = 0;
+  if (parts.length === 3) {
+    totalSeconds = parts[0] * 3600 + parts[1] * 60 + parts[2];
+  } else if (parts.length === 2) {
+    totalSeconds = parts[0] * 60 + parts[1];
+  } else {
+    return undefined;
+  }
+  if (totalSeconds <= 0 || distanceKm <= 0) return undefined;
+  const secPerKm = Math.round(totalSeconds / distanceKm);
+  const mins = Math.floor(secPerKm / 60);
+  const secs = secPerKm % 60;
+  return `${mins}:${String(secs).padStart(2, "0")} /km`;
+}
+
 export function parseTrainingLoadAssessment(
   rawText: string,
   structured?: unknown,
 ): TrainingLoadAssessment | null {
-  const json = tryParseJson(structured ?? rawText);
+  const cleanText = unwrapEscapedText(rawText);
+  const json = tryParseJson(structured ?? cleanText);
   if (json && typeof json === "object" && !Array.isArray(json)) {
     const obj = json as Record<string, unknown>;
+    const series = Array.isArray(obj.dailyLoadSeries)
+      ? ([...(obj.dailyLoadSeries as TrainingLoadAssessment["dailyLoadSeries"])].sort(
+          (a, b) => a.date.localeCompare(b.date),
+        ))
+      : [];
     return {
       weeklyLoad:
         obj.weeklyLoad !== undefined ? Number(obj.weeklyLoad) : undefined,
@@ -739,48 +763,101 @@ export function parseTrainingLoadAssessment(
         obj.baseFitness !== undefined ? Number(obj.baseFitness) : undefined,
       loadImpact:
         obj.loadImpact !== undefined ? Number(obj.loadImpact) : undefined,
+      loadRatio:
+        obj.loadRatio !== undefined ? Number(obj.loadRatio) : undefined,
       intensityTrend:
         obj.intensityTrend !== undefined ? Number(obj.intensityTrend) : undefined,
       statusLabel:
         typeof obj.statusLabel === "string" ? obj.statusLabel : undefined,
       recommendation:
         typeof obj.recommendation === "string" ? obj.recommendation : undefined,
-      dailyLoadSeries: Array.isArray(obj.dailyLoadSeries)
-        ? (obj.dailyLoadSeries as TrainingLoadAssessment["dailyLoadSeries"])
-        : [],
-      rawText,
+      dailyLoadSeries: series,
+      rawText: cleanText,
     };
   }
-  if (!rawText.trim()) return null;
+  if (!cleanText) return null;
+
+  const dailyLoadSeries = splitDateBlocks(cleanText)
+    .map(({ date, block }) => {
+      const loadImpact = extractNumber(
+        block,
+        /(?:Short[- ]?Term\s*Load|Load\s*Impact|ATL)\s*:\s*(\d+(?:\.\d+)?)/i,
+      );
+      const baseFitness = extractNumber(
+        block,
+        /(?:Long[- ]?Term\s*Load|Base\s*Fitness|CTL)\s*:\s*(\d+(?:\.\d+)?)/i,
+      );
+      const loadRatio = extractNumber(
+        block,
+        /Load\s*Ratio\s*:\s*(\d+(?:\.\d+)?)/i,
+      );
+      const comment = block
+        .match(/(?:Comment|Status|Assessment)\s*:\s*([^\n]+)/i)?.[1]
+        ?.trim();
+      const load =
+        loadImpact ??
+        extractNumber(block, /(?:Training\s*)?Load\s*:\s*(\d+(?:\.\d+)?)/i) ??
+        0;
+      return {
+        date,
+        load,
+        baseFitness,
+        loadImpact,
+        loadRatio,
+        comment,
+      };
+    })
+    .filter(
+      (d) =>
+        d.load > 0 ||
+        d.baseFitness !== undefined ||
+        d.loadImpact !== undefined,
+    )
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  const latest =
+    dailyLoadSeries.length > 0
+      ? dailyLoadSeries[dailyLoadSeries.length - 1]
+      : undefined;
 
   const weeklyLoad = extractNumber(
-    rawText,
-    /(?:Weekly\s*(?:Training\s*)?Load|Total\s*Load)\s*:\s*(\d+(?:\.\d+)?)/i,
+    cleanText,
+    /(?:Weekly\s*(?:Training\s*)?Load|Total\s*Load|7[- ]?Day\s*Load)\s*:\s*(\d+(?:\.\d+)?)/i,
   );
-  const baseFitness = extractNumber(rawText, /Base\s*Fitness\s*:\s*(\d+(?:\.\d+)?)/i);
-  const loadImpact = extractNumber(rawText, /Load\s*Impact\s*:\s*(\d+(?:\.\d+)?)/i);
+  const baseFitness =
+    latest?.baseFitness ??
+    extractNumber(
+      cleanText,
+      /(?:Long[- ]?Term\s*Load|Base\s*Fitness(?:\s*\(CTL\))?)\s*:\s*(\d+(?:\.\d+)?)/i,
+    );
+  const loadImpact =
+    latest?.loadImpact ??
+    extractNumber(
+      cleanText,
+      /(?:Short[- ]?Term\s*Load|Load\s*Impact(?:\s*\(ATL\))?)\s*:\s*(\d+(?:\.\d+)?)/i,
+    );
+  const loadRatio =
+    latest?.loadRatio ??
+    extractNumber(cleanText, /Load\s*Ratio\s*:\s*(\d+(?:\.\d+)?)/i);
   const intensityTrend = extractNumber(
-    rawText,
+    cleanText,
     /Intensity\s*Trend\s*:\s*([+-]?\d+(?:\.\d+)?)/i,
   );
-  const statusLabel = rawText.match(/(?:Status|Assessment)\s*:\s*([^\n]+)/i)?.[1]?.trim();
-
-  const dailyLoadSeries = splitDateBlocks(rawText)
-    .map(({ date, block }) => ({
-      date,
-      load:
-        extractNumber(block, /(?:Training\s*)?Load\s*:\s*(\d+(?:\.\d+)?)/i) ?? 0,
-    }))
-    .filter((d) => d.load > 0);
+  const statusLabel =
+    latest?.comment ??
+    cleanText
+      .match(/(?:Comment|Status|Assessment)\s*:\s*([^\n]+)/i)?.[1]
+      ?.trim();
 
   return {
     weeklyLoad,
     baseFitness,
     loadImpact,
+    loadRatio,
     intensityTrend,
     statusLabel,
     dailyLoadSeries,
-    rawText,
+    rawText: cleanText,
   };
 }
 
@@ -816,20 +893,34 @@ export function parseFitnessAssessment(
     /Running\s*(?:Level|Performance)\s*:\s*(\d+(?:\.\d+)?)/i,
   );
   const thresholdPace = cleanText.match(/Threshold\s*Pace\s*:\s*([^\n]+)/i)?.[1]?.trim();
-  const thresholdHr = extractNumber(cleanText, /Threshold\s*HR\s*:\s*(\d+)/i);
-  const runningPower = extractNumber(cleanText, /Running\s*Power\s*:\s*(\d+)/i);
+  const thresholdHr = extractNumber(
+    cleanText,
+    /(?:Lactate\s*)?Threshold\s*(?:HR|Heart\s*Rate)\s*:\s*(\d+)/i,
+  );
+  const runningPower = extractNumber(
+    cleanText,
+    /(?:Running|Threshold)\s*Power\s*:\s*(\d+)/i,
+  );
 
   const racePredictions: RacePrediction[] = [];
-  const racePatterns: Array<[string, RegExp]> = [
-    ["5 km", /\b5\s*km?(?:\s*Prediction)?\s*:\s*([0-9:]+)/i],
-    ["10 km", /\b10\s*km?(?:\s*Prediction)?\s*:\s*([0-9:]+)/i],
-    ["Semi-marathon", /(?:Half\s*Marathon|21\.1\s*km|Semi)(?:\s*Prediction)?\s*:\s*([0-9:]+)/i],
-    ["Marathon", /(?<!Half\s)Marathon(?:\s*Prediction)?\s*:\s*([0-9:]+)/i],
+  const racePatterns: Array<[string, RegExp, number]> = [
+    ["5 km", /\b5\s*km?(?:\s*Prediction)?\s*:\s*([0-9:]+)/i, 5],
+    ["10 km", /\b10\s*km?(?:\s*Prediction)?\s*:\s*([0-9:]+)/i, 10],
+    [
+      "Semi-marathon",
+      /(?:Half\s*Marathon|21\.1\s*km|Semi)(?:\s*Prediction)?\s*:\s*([0-9:]+)/i,
+      21.0975,
+    ],
+    ["Marathon", /(?<!Half\s)Marathon(?:\s*Prediction)?\s*:\s*([0-9:]+)/i, 42.195],
   ];
-  for (const [label, regex] of racePatterns) {
+  for (const [label, regex, distanceKm] of racePatterns) {
     const m = cleanText.match(regex);
     if (m?.[1]) {
-      racePredictions.push({ distanceLabel: label, predictedTime: m[1] });
+      racePredictions.push({
+        distanceLabel: label,
+        predictedTime: m[1],
+        pace: computeRacePace(m[1], distanceKm),
+      });
     }
   }
 

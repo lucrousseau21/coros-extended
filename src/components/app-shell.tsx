@@ -135,7 +135,7 @@ export function AppShell() {
   const fetchDashboard = useCallback(
     async (dateStr: string, forceRefresh = false) => {
       const params = new URLSearchParams({
-        days: "7",
+        days: "14",
         date: dateStr,
       });
       if (forceRefresh) params.set("refresh", "1");
@@ -173,7 +173,7 @@ export function AppShell() {
   useEffect(() => {
     let cancelled = false;
     const params = new URLSearchParams({
-      days: "7",
+      days: "14",
       date: selectedDate,
     });
     fetch(`/api/coros/dashboard?${params.toString()}`, { cache: "no-store" })

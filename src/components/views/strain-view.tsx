@@ -12,8 +12,9 @@ import {
 } from "lucide-react";
 import {
   Bar,
-  BarChart,
   CartesianGrid,
+  ComposedChart,
+  Line,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -70,11 +71,21 @@ export function StrainView({
     });
   }, [data.activities, query, sportFilter]);
 
-  const loadSeries =
-    trainingLoad?.dailyLoadSeries.map((d) => ({
+  const loadSeries = useMemo(() => {
+    const sorted = [...(trainingLoad?.dailyLoadSeries ?? [])].sort((a, b) =>
+      a.date.localeCompare(b.date),
+    );
+    return sorted.map((d) => ({
       date: d.date.slice(5),
       load: d.load,
-    })) ?? [];
+      baseFitness: d.baseFitness,
+      loadRatio: d.loadRatio,
+    }));
+  }, [trainingLoad]);
+
+  const hasBaseFitnessSeries = loadSeries.some(
+    (d) => d.baseFitness !== undefined,
+  );
 
   return (
     <div className="space-y-5">
@@ -127,7 +138,11 @@ export function StrainView({
                 {trainingLoad?.baseFitness ?? "—"}
               </div>
               <div className="mt-1 text-[11px] text-sky-300">
-                Charge hebdo : {trainingLoad?.weeklyLoad ?? "—"}
+                {trainingLoad?.weeklyLoad !== undefined
+                  ? `Charge hebdo : ${trainingLoad.weeklyLoad}`
+                  : trainingLoad?.statusLabel
+                    ? `Statut : ${trainingLoad.statusLabel}`
+                    : "Charge long terme"}
               </div>
             </div>
 
@@ -140,10 +155,11 @@ export function StrainView({
                 {trainingLoad?.loadImpact ?? "—"}
               </div>
               <div className="mt-1 text-[11px] text-amber-300">
-                Tendance :{" "}
-                {trainingLoad?.intensityTrend !== undefined
-                  ? `${trainingLoad.intensityTrend >= 0 ? "+" : ""}${trainingLoad.intensityTrend}`
-                  : "—"}
+                {trainingLoad?.loadRatio !== undefined
+                  ? `Ratio charge : ${trainingLoad.loadRatio.toFixed(2)}`
+                  : trainingLoad?.intensityTrend !== undefined
+                    ? `Tendance : ${trainingLoad.intensityTrend >= 0 ? "+" : ""}${trainingLoad.intensityTrend}`
+                    : "Charge court terme"}
               </div>
             </div>
 
@@ -163,22 +179,36 @@ export function StrainView({
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            {/* Training Load Bar Chart */}
+            {/* Training Load Bar & CTL Line Chart */}
             <section className="carbon-surface rounded-[26px] p-5">
               <div className="mb-3 flex items-start justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-semibold text-white">
-                    Charge d&apos;entraînement COROS (7 jours)
+                    Charge d&apos;entraînement COROS ({loadSeries.length || 7} jours)
                   </h3>
                   <p className="text-xs text-slate-400">
-                    {trainingLoad?.statusLabel || "Équilibre charge / récupération"}
+                    {trainingLoad?.statusLabel
+                      ? `${trainingLoad.statusLabel}${trainingLoad.loadRatio !== undefined ? ` · Ratio ${trainingLoad.loadRatio.toFixed(2)}` : ""}`
+                      : "Équilibre charge court terme (ATL) / base fitness (CTL)"}
                   </p>
                 </div>
+                {hasBaseFitnessSeries ? (
+                  <div className="flex items-center gap-3 text-[11px] text-slate-400">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="size-2 rounded-sm bg-orange-500" />
+                      ATL
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="size-2 rounded-full bg-sky-400" />
+                      CTL
+                    </span>
+                  </div>
+                ) : null}
               </div>
 
               <div className="h-56 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={loadSeries}>
+                  <ComposedChart data={loadSeries}>
                     <CartesianGrid
                       stroke="rgba(255,255,255,0.06)"
                       strokeDasharray="3 3"
@@ -208,11 +238,21 @@ export function StrainView({
                     />
                     <Bar
                       dataKey="load"
-                      name="Charge COROS"
+                      name="Charge CT (ATL)"
                       fill="#F97316"
                       radius={[8, 8, 0, 0]}
                     />
-                  </BarChart>
+                    {hasBaseFitnessSeries ? (
+                      <Line
+                        type="monotone"
+                        dataKey="baseFitness"
+                        name="Base Fitness (CTL)"
+                        stroke="#38BDF8"
+                        strokeWidth={2.5}
+                        dot={{ r: 3, fill: "#38BDF8" }}
+                      />
+                    ) : null}
+                  </ComposedChart>
                 </ResponsiveContainer>
               </div>
               {trainingLoad?.recommendation ? (
@@ -229,7 +269,7 @@ export function StrainView({
                   Fitness Lab & Prédictions de course
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Seuils physiologiques et projections issues de `queryFitnessAssessmentOverview`
+                  Seuils physiologiques et projections EvoLab COROS
                 </p>
               </div>
 
@@ -240,22 +280,38 @@ export function StrainView({
                     {fitnessAssessment?.thresholdPace ?? "—"}
                   </div>
                 </div>
-                <div className="carbon-subsurface rounded-2xl p-3">
-                  <div className="text-[11px] text-slate-400">FC Seuil</div>
-                  <div className="mt-1 font-mono text-base font-bold text-rose-300 tabular-nums">
-                    {fitnessAssessment?.thresholdHr
-                      ? `${fitnessAssessment.thresholdHr} bpm`
-                      : "—"}
+                {fitnessAssessment?.thresholdHr ? (
+                  <div className="carbon-subsurface rounded-2xl p-3">
+                    <div className="text-[11px] text-slate-400">FC Seuil</div>
+                    <div className="mt-1 font-mono text-base font-bold text-rose-300 tabular-nums">
+                      {fitnessAssessment.thresholdHr} bpm
+                    </div>
                   </div>
-                </div>
-                <div className="carbon-subsurface rounded-2xl p-3">
-                  <div className="text-[11px] text-slate-400">Puissance</div>
-                  <div className="mt-1 font-mono text-base font-bold text-orange-300 tabular-nums">
-                    {fitnessAssessment?.runningPower
-                      ? `${fitnessAssessment.runningPower} W`
-                      : "—"}
+                ) : (
+                  <div className="carbon-subsurface rounded-2xl p-3">
+                    <div className="text-[11px] text-slate-400">VO2max</div>
+                    <div className="mt-1 font-mono text-base font-bold text-emerald-300 tabular-nums">
+                      {fitnessAssessment?.vo2max
+                        ? `${fitnessAssessment.vo2max} ml/kg`
+                        : "—"}
+                    </div>
                   </div>
-                </div>
+                )}
+                {fitnessAssessment?.runningPower ? (
+                  <div className="carbon-subsurface rounded-2xl p-3">
+                    <div className="text-[11px] text-slate-400">Puissance</div>
+                    <div className="mt-1 font-mono text-base font-bold text-orange-300 tabular-nums">
+                      {fitnessAssessment.runningPower} W
+                    </div>
+                  </div>
+                ) : (
+                  <div className="carbon-subsurface rounded-2xl p-3">
+                    <div className="text-[11px] text-slate-400">Niveau course</div>
+                    <div className="mt-1 font-mono text-base font-bold text-amber-300 tabular-nums">
+                      {fitnessAssessment?.runningLevel ?? "—"}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="mt-4 space-y-2">
