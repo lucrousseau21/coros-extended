@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
+import { extractJwtUserId } from "./archive-merge";
 import {
   decryptPayload,
   encryptPayload,
@@ -158,6 +159,7 @@ export function detectLocalCorosCliToken(
           tokenType: raw.token_type || "Bearer",
           scope: raw.scope || "openid offline_access mcp.tools",
           clientId: raw.client_id,
+          userId: extractJwtUserId(raw.access_token),
           issuer: item.issuer,
           mcpUrl: `${item.issuer}/mcp`,
           region: item.region,

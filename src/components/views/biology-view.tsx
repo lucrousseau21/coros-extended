@@ -44,12 +44,14 @@ export function BiologyView({
   const [subTab, setSubTab] = useState<"sleep" | "recovery" | "stress">(
     initialSubTab,
   );
-  const [selectedNightIdx, setSelectedNightIdx] = useState(
-    Math.max(0, data.sleepDays.length - 1),
+  const [selectedNightDate, setSelectedNightDate] = useState<string | null>(
+    null,
   );
 
   const activeNight =
-    data.sleepDays[selectedNightIdx] ?? data.sleepDays[data.sleepDays.length - 1];
+    (selectedNightDate
+      ? data.sleepDays.find((n) => n.date === selectedNightDate)
+      : undefined) ?? data.sleepDays[data.sleepDays.length - 1];
   const latestHrv = data.hrvDays[data.hrvDays.length - 1];
 
   const sleepChartData = data.sleepDays.map((d) => ({
@@ -67,14 +69,16 @@ export function BiologyView({
     max: d.baselineMax ?? 74,
   }));
 
-  const hrCombinedData = data.restingHrDays.map((r) => {
-    const avg = data.avgHrDays.find((a) => a.date === r.date);
-    return {
-      date: r.date.slice(5),
-      rhr: r.bpm,
-      avgHr: avg?.bpm ?? null,
-    };
-  });
+  const rhrByDate = new Map(data.restingHrDays.map((r) => [r.date, r.bpm]));
+  const avgByDate = new Map(data.avgHrDays.map((a) => [a.date, a.bpm]));
+  const allHrDates = Array.from(
+    new Set([...rhrByDate.keys(), ...avgByDate.keys()]),
+  ).sort();
+  const hrCombinedData = allHrDates.map((date) => ({
+    date: date.slice(5),
+    rhr: rhrByDate.get(date) ?? null,
+    avgHr: avgByDate.get(date) ?? null,
+  }));
 
   return (
     <div className="space-y-5">
@@ -126,23 +130,26 @@ export function BiologyView({
           {/* Night Selector Strip */}
           {data.sleepDays.length > 0 ? (
             <div className="flex gap-2 overflow-x-auto pb-1">
-              {data.sleepDays.map((night, idx) => (
-                <button
-                  key={night.date}
-                  type="button"
-                  onClick={() => setSelectedNightIdx(idx)}
-                  className={`shrink-0 rounded-2xl border px-3.5 py-2 text-left transition-colors ${
-                    idx === selectedNightIdx
-                      ? "border-sky-400/50 bg-sky-500/15 text-white"
-                      : "border-white/8 bg-white/[0.03] text-slate-400 hover:bg-white/[0.06]"
-                  }`}
-                >
-                  <div className="font-mono text-[11px]">{night.date.slice(5)}</div>
-                  <div className="mt-0.5 font-mono text-sm font-bold text-sky-300 tabular-nums">
-                    {night.sleepScore ?? "—"}%
-                  </div>
-                </button>
-              ))}
+              {data.sleepDays.map((night) => {
+                const isActive = activeNight?.date === night.date;
+                return (
+                  <button
+                    key={night.date}
+                    type="button"
+                    onClick={() => setSelectedNightDate(night.date)}
+                    className={`shrink-0 rounded-2xl border px-3.5 py-2 text-left transition-colors ${
+                      isActive
+                        ? "border-sky-400/50 bg-sky-500/15 text-white"
+                        : "border-white/8 bg-white/[0.03] text-slate-400 hover:bg-white/[0.06]"
+                    }`}
+                  >
+                    <div className="font-mono text-[11px]">{night.date.slice(5)}</div>
+                    <div className="mt-0.5 font-mono text-sm font-bold text-sky-300 tabular-nums">
+                      {night.sleepScore ?? "—"}%
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           ) : null}
 
@@ -250,7 +257,7 @@ export function BiologyView({
               <div className="mb-3 flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-semibold text-white">
-                    Durée & Phases sur 7 jours
+                    Durée & Phases ({sleepChartData.length || 14} jours)
                   </h3>
                   <p className="text-xs text-slate-400">
                     Heures de sommeil Profond, REM et Léger
@@ -378,7 +385,7 @@ export function BiologyView({
                   FC au repos & FC moyenne
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Suivi cardiovasculaire sur 7 jours (bpm)
+                  Suivi cardiovasculaire sur {hrCombinedData.length || 14} jours (bpm)
                 </p>
               </div>
               <span className="shrink-0 whitespace-nowrap font-mono text-sm font-semibold text-rose-300 tabular-nums">
@@ -424,6 +431,7 @@ export function BiologyView({
                     stroke="#F43F5E"
                     strokeWidth={2.4}
                     dot={{ r: 3 }}
+                    connectNulls
                   />
                   <Line
                     type="monotone"
@@ -433,6 +441,7 @@ export function BiologyView({
                     strokeWidth={2}
                     strokeDasharray="4 4"
                     dot={false}
+                    connectNulls
                   />
                 </LineChart>
               </ResponsiveContainer>

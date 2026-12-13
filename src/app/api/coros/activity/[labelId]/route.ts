@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildDemoActivityDetail } from "@/lib/coros/demo-data";
 import { CorosMcpClient } from "@/lib/coros/mcp-client";
+import { resolveOwnerContext } from "@/lib/coros/owner";
 import { parseActivityDetail } from "@/lib/coros/parsers";
 import {
   readCorosSession,
   writeCorosSessionCookies,
 } from "@/lib/coros/session";
+import {
+  getArchivedActivityDetail,
+  upsertActivityDetail,
+} from "@/lib/db/owner-archive";
 
 export async function GET(
   request: NextRequest,
@@ -17,6 +22,7 @@ export async function GET(
     10,
   );
   const forceDemo = request.nextUrl.searchParams.get("demo") === "1";
+  const forceRefresh = request.nextUrl.searchParams.get("refresh") === "1";
   const session = forceDemo ? null : await readCorosSession();
 
   if (!session || labelId.startsWith("demo-")) {
@@ -24,6 +30,25 @@ export async function GET(
   }
 
   const client = new CorosMcpClient(session);
+  const ownerCtx = await resolveOwnerContext(session, client);
+  const archiveActive =
+    ownerCtx.isOwner && ownerCtx.archiveReady && Boolean(ownerCtx.userId);
+
+  if (archiveActive && !forceRefresh && ownerCtx.userId) {
+    try {
+      const archived = await getArchivedActivityDetail(ownerCtx.userId, labelId);
+      if (archived) {
+        const cachedResponse = NextResponse.json(archived);
+        if (ownerCtx.sessionMutated) {
+          writeCorosSessionCookies(cachedResponse, ownerCtx.updatedSession);
+        }
+        return cachedResponse;
+      }
+    } catch {
+      // Fallback to live MCP fetch if Neon read fails
+    }
+  }
+
   const [detailRes, lapRes] = await Promise.allSettled([
     client.callTool("getActivityDetail", { labelId, sportType }),
     client.callTool("queryActivityLapData", { labelId, sportType }),
@@ -48,9 +73,26 @@ export async function GET(
     structuredLap,
   );
 
+  const hasDetailData =
+    Boolean(rawDetailText.trim()) ||
+    Boolean(rawLapText.trim()) ||
+    parsed.laps.length > 0 ||
+    Object.keys(parsed.metrics).length > 0;
+
+  if (archiveActive && ownerCtx.userId && hasDetailData) {
+    try {
+      await upsertActivityDetail(ownerCtx.userId, null, parsed);
+    } catch {
+      // Do not fail activity response if archive write fails
+    }
+  }
+
   const response = NextResponse.json(parsed);
-  if (client.wasRefreshed()) {
-    writeCorosSessionCookies(response, client.getSession());
+  if (client.wasRefreshed() || ownerCtx.sessionMutated) {
+    writeCorosSessionCookies(response, {
+      ...client.getSession(),
+      userId: ownerCtx.userId,
+    });
   }
   return response;
 }
