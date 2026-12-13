@@ -158,14 +158,44 @@ function extractNumber(line: string, pattern: RegExp): number | undefined {
   return Number.isFinite(num) ? num : undefined;
 }
 
+export function unwrapEscapedText(rawText: string): string {
+  let current = rawText.trim();
+  for (let i = 0; i < 2; i += 1) {
+    if (current.startsWith('"') && current.endsWith('"')) {
+      try {
+        const parsed = JSON.parse(current);
+        if (typeof parsed === "string") {
+          current = parsed.trim();
+          continue;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    break;
+  }
+  if (!current.includes("\n") && current.includes("\\n")) {
+    current = current
+      .replace(/\\r\\n/g, "\n")
+      .replace(/\\n/g, "\n")
+      .replace(/\\t/g, "\t");
+  }
+  return current;
+}
+
 function splitDateBlocks(rawText: string): Array<{ date: string; block: string }> {
-  const lines = rawText.split(/\r?\n/);
+  const lines = unwrapEscapedText(rawText).split(/\r?\n/);
   const blocks: Array<{ date: string; lines: string[] }> = [];
   let current: { date: string; lines: string[] } | null = null;
 
   for (const line of lines) {
     const dateMatch = line.match(/\b(20\d{2}[-/]?\d{2}[-/]?\d{2})\b/);
-    if (dateMatch && /^\s*(?:#+\s*)?(?:\d+\.\s*)?20\d{2}/.test(line)) {
+    if (
+      dateMatch &&
+      /^\s*(?:[-*•]\s*)?(?:#+\s*)?(?:\*\*)?(?:Date\s*:\s*)?(?:\d+\.\s*)?20\d{2}/i.test(
+        line,
+      )
+    ) {
       const normalized = normalizeDateIso(dateMatch[1].replace(/\//g, "-"));
       if (!current || current.date !== normalized) {
         current = { date: normalized, lines: [line] };
@@ -427,12 +457,14 @@ export function parseHeartRateTrend(
   }
 
   const results: HeartRateDay[] = [];
-  const lines = rawText.split(/\r?\n/);
+  const lines = unwrapEscapedText(rawText).split(/\r?\n/);
   let currentDate = "";
   for (const line of lines) {
     const d = line.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
     if (d) currentDate = d[1];
-    const bpmMatch = line.match(/(\d{2,3})\s*bpm/i);
+    const bpmMatch =
+      line.match(/(\d{2,3})\s*bpm/i) ??
+      line.match(/(?:Resting\s*HR|Average\s*HR|HR|^\s*20\d{2}-\d{2}-\d{2})\s*:\s*(\d{2,3})\b/i);
     if (currentDate && bpmMatch) {
       const bpm = Number(bpmMatch[1]);
       if (bpm >= 25 && bpm <= 220 && !results.some((r) => r.date === currentDate)) {
@@ -756,7 +788,8 @@ export function parseFitnessAssessment(
   rawText: string,
   structured?: unknown,
 ): FitnessAssessment | null {
-  const json = tryParseJson(structured ?? rawText);
+  const cleanText = unwrapEscapedText(rawText);
+  const json = tryParseJson(structured ?? cleanText);
   if (json && typeof json === "object" && !Array.isArray(json)) {
     const obj = json as Record<string, unknown>;
     return {
@@ -772,29 +805,29 @@ export function parseFitnessAssessment(
       racePredictions: Array.isArray(obj.racePredictions)
         ? (obj.racePredictions as RacePrediction[])
         : [],
-      rawText,
+      rawText: cleanText,
     };
   }
-  if (!rawText.trim()) return null;
+  if (!cleanText) return null;
 
-  const vo2max = extractNumber(rawText, /VO2\s*max\s*:\s*(\d+(?:\.\d+)?)/i);
+  const vo2max = extractNumber(cleanText, /VO2\s*max\s*:\s*(\d+(?:\.\d+)?)/i);
   const runningLevel = extractNumber(
-    rawText,
+    cleanText,
     /Running\s*(?:Level|Performance)\s*:\s*(\d+(?:\.\d+)?)/i,
   );
-  const thresholdPace = rawText.match(/Threshold\s*Pace\s*:\s*([^\n]+)/i)?.[1]?.trim();
-  const thresholdHr = extractNumber(rawText, /Threshold\s*HR\s*:\s*(\d+)/i);
-  const runningPower = extractNumber(rawText, /Running\s*Power\s*:\s*(\d+)/i);
+  const thresholdPace = cleanText.match(/Threshold\s*Pace\s*:\s*([^\n]+)/i)?.[1]?.trim();
+  const thresholdHr = extractNumber(cleanText, /Threshold\s*HR\s*:\s*(\d+)/i);
+  const runningPower = extractNumber(cleanText, /Running\s*Power\s*:\s*(\d+)/i);
 
   const racePredictions: RacePrediction[] = [];
   const racePatterns: Array<[string, RegExp]> = [
-    ["5 km", /5\s*km?\s*:\s*([0-9:]+)/i],
-    ["10 km", /10\s*km?\s*:\s*([0-9:]+)/i],
-    ["Semi-marathon", /(?:Half\s*Marathon|21\.1\s*km|Semi)\s*:\s*([0-9:]+)/i],
-    ["Marathon", /(?<!Half\s)Marathon\s*:\s*([0-9:]+)/i],
+    ["5 km", /\b5\s*km?(?:\s*Prediction)?\s*:\s*([0-9:]+)/i],
+    ["10 km", /\b10\s*km?(?:\s*Prediction)?\s*:\s*([0-9:]+)/i],
+    ["Semi-marathon", /(?:Half\s*Marathon|21\.1\s*km|Semi)(?:\s*Prediction)?\s*:\s*([0-9:]+)/i],
+    ["Marathon", /(?<!Half\s)Marathon(?:\s*Prediction)?\s*:\s*([0-9:]+)/i],
   ];
   for (const [label, regex] of racePatterns) {
-    const m = rawText.match(regex);
+    const m = cleanText.match(regex);
     if (m?.[1]) {
       racePredictions.push({ distanceLabel: label, predictedTime: m[1] });
     }
@@ -807,7 +840,7 @@ export function parseFitnessAssessment(
     thresholdHr,
     runningPower,
     racePredictions,
-    rawText,
+    rawText: cleanText,
   };
 }
 
@@ -815,7 +848,8 @@ export function parseSportRecords(
   rawText: string,
   structured?: unknown,
 ): SportActivity[] {
-  const json = tryParseJson(structured ?? rawText);
+  const cleanText = unwrapEscapedText(rawText);
+  const json = tryParseJson(structured ?? cleanText);
   if (json && typeof json === "object") {
     const arr = Array.isArray(json)
       ? json
@@ -879,19 +913,19 @@ export function parseSportRecords(
     }
   }
 
-  // Parse COROS numbered markdown/text blocks:
-  // "1. Sport(9807) — 2026-10-03" or "1. Running (100) - 2026-10-03"
+  // Parse COROS numbered/bulleted markdown/text blocks:
+  // "1. Sport(9807) — 2026-10-03" or "- Running (100) - 2026-10-03"
   const activities: SportActivity[] = [];
-  const chunks = rawText.split(/\n(?=\s*\d+\.\s+)/);
+  const chunks = cleanText.split(/\n(?=\s*(?:\d+\.|[-*•])\s+)/);
 
   for (const chunk of chunks) {
-    if (!/\d+\.\s+/.test(chunk)) continue;
+    if (!/(?:\d+\.|[-*•])\s+/.test(chunk)) continue;
     const headerMatch = chunk.match(
-      /^\s*\d+\.\s+([^\n—-]+?)(?:\s*[—-]\s*(20\d{2}-\d{2}-\d{2}))?(?:\n|$)/,
+      /^\s*(?:\d+\.|[-*•])\s+([^\n—-]+?)(?:\s*[—-]\s*(20\d{2}-\d{2}-\d{2}))?(?:\n|$)/,
     );
     if (!headerMatch) continue;
 
-    const rawSportHeader = headerMatch[1].trim();
+    const rawSportHeader = headerMatch[1].replace(/\*\*/g, "").trim();
     const sportCodeMatch =
       rawSportHeader.match(/Sport\((\d+)\)/i) ??
       chunk.match(/sportType\s*[:=]\s*(\d+)/i);

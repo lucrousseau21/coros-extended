@@ -146,6 +146,15 @@ Average Heart Rate: 162 bpm`;
     );
     assert.equal(check?.spo2, 98);
     assert.equal(check?.respirationRate, 14.2);
+
+    const escapedFit = parseFitnessAssessment(
+      '"VO2max: 49\\nRunning Level: 71\\nThreshold Pace: 5:24 /km\\n5 km Prediction: 26:01\\n10 km Prediction: 54:37\\nHalf Marathon Prediction: 2:03:51\\nMarathon Prediction: 4:24:50"',
+    );
+    assert.equal(escapedFit?.vo2max, 49);
+    assert.equal(escapedFit?.thresholdPace, "5:24 /km");
+    assert.equal(escapedFit?.racePredictions.length, 4);
+    assert.equal(escapedFit?.racePredictions[0].predictedTime, "26:01");
+    assert.equal(escapedFit?.racePredictions[2].predictedTime, "2:03:51");
   });
 });
 
