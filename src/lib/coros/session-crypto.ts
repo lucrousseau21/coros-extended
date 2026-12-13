@@ -17,6 +17,12 @@ export function getSessionSecretKey(): Buffer {
     return cachedSecretBuffer;
   }
 
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "COROS_SESSION_SECRET must be set (at least 16 characters) in production.",
+    );
+  }
+
   const secretPath = path.join(process.cwd(), ".coros-session-secret");
   try {
     if (fs.existsSync(secretPath)) {
