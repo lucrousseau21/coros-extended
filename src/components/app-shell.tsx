@@ -60,13 +60,14 @@ interface AuthStatusState {
   currentAccountId?: string;
 }
 
-type HistoryRangeDays = 14 | 30 | 90 | 365;
+type HistoryRangeDays = 14 | 30 | 90 | 180 | 365;
 
-const HISTORY_RANGE_OPTIONS: Array<{ value: HistoryRangeDays; label: string }> = [
-  { value: 14, label: "14j" },
-  { value: 30, label: "30j" },
-  { value: 90, label: "90j" },
-  { value: 365, label: "1 an" },
+const HISTORY_RANGE_OPTIONS: Array<{ value: `${HistoryRangeDays}`; label: string }> = [
+  { value: "14", label: "14j" },
+  { value: "30", label: "30j" },
+  { value: "90", label: "90j" },
+  { value: "180", label: "6 mois" },
+  { value: "365", label: "1 an" },
 ];
 
 function shiftIsoDate(isoDate: string, deltaDays: number): string {
@@ -381,25 +382,16 @@ export function AppShell() {
               {selectedDate}
             </span>
             {authStatus.archiveEnabled ? (
-              <div
-                role="group"
-                aria-label="Plage d'historique Neon"
-                className="ml-1 inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] p-0.5"
-              >
-                {HISTORY_RANGE_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setHistoryDays(opt.value)}
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
-                      effectiveHistoryDays === opt.value
-                        ? "bg-violet-500/30 text-violet-100 ring-1 ring-violet-400/45"
-                        : "text-slate-400 hover:text-slate-200"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+              <div className="ml-1">
+                <GlassTabs
+                  aria-label="Plage d'historique Neon"
+                  size="sm"
+                  value={`${effectiveHistoryDays}` as `${HistoryRangeDays}`}
+                  onValueChange={(val) =>
+                    setHistoryDays(Number(val) as HistoryRangeDays)
+                  }
+                  options={HISTORY_RANGE_OPTIONS}
+                />
               </div>
             ) : null}
           </div>
