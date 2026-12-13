@@ -426,6 +426,7 @@ export function AppShell() {
                 over="edge"
                 side="bottom"
                 align="end"
+                initialFocus="content"
                 className="w-80"
               >
                 <GlassPopoverTitle>Choisir une date</GlassPopoverTitle>
