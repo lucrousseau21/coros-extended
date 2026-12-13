@@ -185,7 +185,7 @@ export function BiologyView({
                     key={night.date}
                     type="button"
                     onClick={() => setSelectedNightDate(night.date)}
-                    className={`shrink-0 rounded-2xl border px-3.5 py-2 text-left transition-colors ${
+                    className={`shrink-0 cursor-pointer rounded-2xl border px-3.5 py-2 text-left transition-colors ${
                       isActive
                         ? "border-sky-400/50 bg-sky-500/15 text-white"
                         : "border-white/8 bg-white/[0.03] text-slate-400 hover:bg-white/[0.06]"
@@ -378,7 +378,7 @@ export function BiologyView({
                     key={day.date}
                     type="button"
                     onClick={() => setSelectedRecoveryDate(day.date)}
-                    className={`shrink-0 rounded-2xl border px-3.5 py-2 text-left transition-colors ${
+                    className={`shrink-0 cursor-pointer rounded-2xl border px-3.5 py-2 text-left transition-colors ${
                       isActive
                         ? activeClasses
                         : "border-white/8 bg-white/[0.03] text-slate-400 hover:bg-white/[0.06]"
