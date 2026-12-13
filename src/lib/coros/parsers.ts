@@ -192,7 +192,7 @@ function splitDateBlocks(rawText: string): Array<{ date: string; block: string }
     const dateMatch = line.match(/\b(20\d{2}[-/]?\d{2}[-/]?\d{2})\b/);
     if (
       dateMatch &&
-      /^\s*(?:[-*•]\s*)?(?:#+\s*)?(?:\*\*)?(?:Date\s*:\s*)?(?:\d+\.\s*)?20\d{2}/i.test(
+      /^\s*(?:[-*•=]+\s*)?(?:#+\s*)?(?:\*\*)?(?:Date\s*:\s*)?(?:\d+\.\s*)?20\d{2}/i.test(
         line,
       )
     ) {
@@ -634,9 +634,14 @@ export function parseDailyHealthData(
 
   const days: DailyHealthSummary[] = [];
   for (const { date, block } of splitDateBlocks(rawText)) {
-    const steps = extractNumber(block, /Steps\s*:\s*([\d,]+)/i);
+    const stepsRaw = block.match(/Steps\s*:\s*([\d,]+)/i)?.[1];
+    const steps = stepsRaw
+      ? Number.parseInt(stepsRaw.replace(/,/g, ""), 10)
+      : undefined;
     const calories = extractNumber(block, /Calories\s*:\s*(\d+(?:\.\d+)?)/i);
-    const workoutStr = block.match(/Workout(?:\s*Duration)?\s*:\s*([^\n]+)/i)?.[1];
+    const workoutStr = block.match(
+      /(?:Workout(?:\s*Duration)?|Exercise)\s*:\s*([^|\n]+)/i,
+    )?.[1];
     const restingHr = extractNumber(
       block,
       /Resting\s*(?:HR|Heart\s*Rate)\s*:\s*(\d+)/i,
@@ -645,14 +650,14 @@ export function parseDailyHealthData(
       block,
       /(?:Average|Avg)\s*(?:HR|Heart\s*Rate)\s*:\s*(\d+)/i,
     );
-    const avgStress = extractNumber(block, /(?:Average\s*)?Stress\s*:\s*(\d+)/i);
+    const avgStress = extractNumber(
+      block,
+      /(?:Average\s*)?Stress\s*:\s*(?:Avg\s*)?(\d+)/i,
+    );
 
     days.push({
       date,
-      steps:
-        steps !== undefined
-          ? Number(String(steps).replace(/,/g, ""))
-          : undefined,
+      steps: Number.isFinite(steps) ? steps : undefined,
       calories,
       workoutMinutes: workoutStr ? parseDurationMinutes(workoutStr) : undefined,
       restingHr,
