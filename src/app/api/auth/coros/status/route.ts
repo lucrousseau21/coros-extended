@@ -38,9 +38,13 @@ export async function GET() {
     body.archiveMissingConfig = ownerCtx.missingArchiveConfig;
   }
 
-  // Only reveal currentAccountId while COROS_OWNER_ID is not yet configured
-  // so the site owner can copy it once into Vercel environment variables.
-  if (!ownerCtx.ownerConfigured && ownerCtx.userId) {
+  // Only reveal currentAccountId in local development while COROS_OWNER_ID is not yet configured.
+  // Never expose setup helpers or account IDs in production (Vercel).
+  if (
+    process.env.NODE_ENV !== "production" &&
+    !ownerCtx.ownerConfigured &&
+    ownerCtx.userId
+  ) {
     body.ownerSetupPending = true;
     body.currentAccountId = ownerCtx.userId;
   }
