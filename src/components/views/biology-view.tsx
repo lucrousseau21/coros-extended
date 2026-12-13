@@ -24,6 +24,7 @@ import {
   YAxis,
 } from "recharts";
 import { GlassTabs } from "@/components/liquid-glass";
+import { computeDailyRecoverySeries } from "@/lib/coros/metrics";
 import type { DashboardPayload } from "@/lib/coros/types";
 
 interface BiologyViewProps {
@@ -47,12 +48,33 @@ export function BiologyView({
   const [selectedNightDate, setSelectedNightDate] = useState<string | null>(
     null,
   );
+  const [selectedRecoveryDate, setSelectedRecoveryDate] = useState<
+    string | null
+  >(null);
 
   const activeNight =
     (selectedNightDate
       ? data.sleepDays.find((n) => n.date === selectedNightDate)
       : undefined) ?? data.sleepDays[data.sleepDays.length - 1];
-  const latestHrv = data.hrvDays[data.hrvDays.length - 1];
+
+  const recoveryDays = computeDailyRecoverySeries({
+    selectedDate: data.selectedDate,
+    sleepDays: data.sleepDays,
+    hrvDays: data.hrvDays,
+    restingHrDays: data.restingHrDays,
+    avgHrDays: data.avgHrDays,
+    recoveryStatus: data.recoveryStatus,
+  });
+
+  const activeRecoveryDay =
+    (selectedRecoveryDate
+      ? recoveryDays.find((d) => d.date === selectedRecoveryDate)
+      : undefined) ?? recoveryDays[recoveryDays.length - 1];
+
+  const latestHrv =
+    (activeRecoveryDay
+      ? data.hrvDays.find((h) => h.date === activeRecoveryDay.date)
+      : undefined) ?? data.hrvDays[data.hrvDays.length - 1];
 
   const sleepChartData = data.sleepDays.map((d) => ({
     date: d.date.slice(5),
@@ -307,91 +329,134 @@ export function BiologyView({
       ) : null}
 
       {subTab === "recovery" ? (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {/* HRV Trend with COROS Baseline Band */}
-          <section className="carbon-surface rounded-[26px] p-5">
-            <div className="mb-3 flex items-start justify-between">
-              <div>
-                <h3 className="text-sm font-semibold text-white">
-                  VFC Nocturne & Plage normale COROS
-                </h3>
-                <p className="text-xs text-slate-400">
-                  {latestHrv?.evaluation || "Évaluation physiologique"} · Plage{" "}
-                  {latestHrv?.baselineMin ?? "—"}–{latestHrv?.baselineMax ?? "—"} ms
-                </p>
-              </div>
-              <span className="shrink-0 whitespace-nowrap font-mono text-xl font-bold text-emerald-300 tabular-nums">
-                {latestHrv?.avgHrv ?? "—"} ms
-              </span>
+        <div className="space-y-4">
+          {/* Recovery Day Selector Strip (same bubble style as Sleep tab) */}
+          {recoveryDays.length > 0 ? (
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {recoveryDays.map((day) => {
+                const isActive = activeRecoveryDay?.date === day.date;
+                const activeClasses =
+                  day.tier === "green"
+                    ? "border-emerald-400/50 bg-emerald-500/15 text-white"
+                    : day.tier === "amber"
+                      ? "border-amber-400/50 bg-amber-500/15 text-white"
+                      : "border-rose-400/50 bg-rose-500/15 text-white";
+                const scoreColor =
+                  day.tier === "green"
+                    ? "text-emerald-300"
+                    : day.tier === "amber"
+                      ? "text-amber-300"
+                      : "text-rose-300";
+                return (
+                  <button
+                    key={day.date}
+                    type="button"
+                    onClick={() => setSelectedRecoveryDate(day.date)}
+                    className={`shrink-0 rounded-2xl border px-3.5 py-2 text-left transition-colors ${
+                      isActive
+                        ? activeClasses
+                        : "border-white/8 bg-white/[0.03] text-slate-400 hover:bg-white/[0.06]"
+                    }`}
+                  >
+                    <div className="font-mono text-[11px]">{day.date.slice(5)}</div>
+                    <div
+                      className={`mt-0.5 font-mono text-sm font-bold tabular-nums ${scoreColor}`}
+                    >
+                      {day.recoveryScore}%
+                    </div>
+                  </button>
+                );
+              })}
             </div>
+          ) : null}
 
-            <div className="h-56 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={hrvTrendData}>
-                  <CartesianGrid
-                    stroke="rgba(255,255,255,0.06)"
-                    strokeDasharray="3 3"
-                    vertical={false}
-                  />
-                  {latestHrv?.baselineMin && latestHrv?.baselineMax ? (
-                    <ReferenceArea
-                      y1={latestHrv.baselineMin}
-                      y2={latestHrv.baselineMax}
-                      fill="#22D38A"
-                      fillOpacity={0.12}
+          <div className="grid gap-4 lg:grid-cols-2">
+            {/* HRV Trend with COROS Baseline Band */}
+            <section className="carbon-surface rounded-[26px] p-5">
+              <div className="mb-3 flex items-start justify-between">
+                <div>
+                  <h3 className="text-sm font-semibold text-white">
+                    VFC Nocturne & Plage normale COROS
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    {activeRecoveryDay ? `${activeRecoveryDay.date} · ` : ""}
+                    {latestHrv?.evaluation || "Évaluation physiologique"} · Plage{" "}
+                    {latestHrv?.baselineMin ?? "—"}–{latestHrv?.baselineMax ?? "—"} ms
+                  </p>
+                </div>
+                <span className="shrink-0 whitespace-nowrap font-mono text-xl font-bold text-emerald-300 tabular-nums">
+                  {activeRecoveryDay?.hrvMs ?? latestHrv?.avgHrv ?? "—"} ms
+                </span>
+              </div>
+
+              <div className="h-56 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={hrvTrendData}>
+                    <CartesianGrid
+                      stroke="rgba(255,255,255,0.06)"
+                      strokeDasharray="3 3"
+                      vertical={false}
                     />
-                  ) : null}
-                  <XAxis
-                    dataKey="date"
-                    stroke="#8B95A5"
-                    fontSize={11}
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <YAxis
-                    stroke="#8B95A5"
-                    fontSize={11}
-                    tickLine={false}
-                    axisLine={false}
-                    domain={["dataMin - 8", "dataMax + 8"]}
-                    width={32}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#10141B",
-                      border: "1px solid rgba(255,255,255,0.12)",
-                      borderRadius: "12px",
-                      fontSize: "12px",
-                    }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="hrv"
-                    name="VFC (ms)"
-                    stroke="#22D38A"
-                    strokeWidth={2.5}
-                    dot={{ r: 3.5, fill: "#22D38A" }}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </section>
-
-          {/* Intra-night HRV waveform + RHR/AvgHR */}
-          <section className="carbon-surface rounded-[26px] p-5">
-            <div className="mb-3 flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold text-white">
-                  FC au repos & FC moyenne
-                </h3>
-                <p className="text-xs text-slate-400">
-                  Suivi cardiovasculaire sur {hrCombinedData.length || 14} jours (bpm)
-                </p>
+                    {latestHrv?.baselineMin && latestHrv?.baselineMax ? (
+                      <ReferenceArea
+                        y1={latestHrv.baselineMin}
+                        y2={latestHrv.baselineMax}
+                        fill="#22D38A"
+                        fillOpacity={0.12}
+                      />
+                    ) : null}
+                    <XAxis
+                      dataKey="date"
+                      stroke="#8B95A5"
+                      fontSize={11}
+                      tickLine={false}
+                      axisLine={false}
+                    />
+                    <YAxis
+                      stroke="#8B95A5"
+                      fontSize={11}
+                      tickLine={false}
+                      axisLine={false}
+                      domain={["dataMin - 8", "dataMax + 8"]}
+                      width={32}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#10141B",
+                        border: "1px solid rgba(255,255,255,0.12)",
+                        borderRadius: "12px",
+                        fontSize: "12px",
+                      }}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="hrv"
+                      name="VFC (ms)"
+                      stroke="#22D38A"
+                      strokeWidth={2.5}
+                      dot={{ r: 3.5, fill: "#22D38A" }}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
               </div>
-              <span className="shrink-0 whitespace-nowrap font-mono text-sm font-semibold text-rose-300 tabular-nums">
-                Repos {data.hero.restingHr || "—"} bpm
-              </span>
-            </div>
+            </section>
+
+            {/* Intra-night HRV waveform + RHR/AvgHR */}
+            <section className="carbon-surface rounded-[26px] p-5">
+              <div className="mb-3 flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-white">
+                    FC au repos & FC moyenne
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    {activeRecoveryDay ? `${activeRecoveryDay.date} · ` : ""}
+                    Suivi cardiovasculaire sur {hrCombinedData.length || 14} jours (bpm)
+                  </p>
+                </div>
+                <span className="shrink-0 whitespace-nowrap font-mono text-sm font-semibold text-rose-300 tabular-nums">
+                  Repos {activeRecoveryDay?.restingHr ?? (data.hero.restingHr || "—")} bpm
+                </span>
+              </div>
 
             <div className="h-56 w-full">
               <ResponsiveContainer width="100%" height="100%">
@@ -505,6 +570,7 @@ export function BiologyView({
               </div>
             </section>
           ) : null}
+          </div>
         </div>
       ) : null}
 
