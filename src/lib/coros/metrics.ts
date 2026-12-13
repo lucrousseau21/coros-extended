@@ -33,6 +33,137 @@ export function getOptimalStrainWindow(recoveryScore: number): {
   return { min: 2.0, max: 7.0 };
 }
 
+export interface DailyRecoveryPoint {
+  date: string;
+  recoveryScore: number;
+  tier: RecoveryTier;
+  hrvMs?: number;
+  restingHr?: number;
+  avgHr?: number;
+  sleepScore?: number | null;
+}
+
+export function computeDailyRecoverySeries(params: {
+  selectedDate: string;
+  sleepDays: SleepDay[];
+  hrvDays: HrvDay[];
+  restingHrDays: HeartRateDay[];
+  avgHrDays: HeartRateDay[];
+  recoveryStatus: RecoveryStatus | null;
+}): DailyRecoveryPoint[] {
+  const {
+    selectedDate,
+    sleepDays,
+    hrvDays,
+    restingHrDays,
+    avgHrDays,
+    recoveryStatus,
+  } = params;
+
+  const sleepByDate = new Map(sleepDays.map((d) => [d.date, d]));
+  const hrvByDate = new Map(hrvDays.map((d) => [d.date, d]));
+  const rhrByDate = new Map(restingHrDays.map((d) => [d.date, d]));
+  const avgHrByDate = new Map(avgHrDays.map((d) => [d.date, d]));
+
+  const allDates = Array.from(
+    new Set([
+      ...hrvByDate.keys(),
+      ...rhrByDate.keys(),
+      ...sleepByDate.keys(),
+    ]),
+  ).sort();
+
+  const hrvValues = hrvDays.map((d) => d.avgHrv).filter((v) => v > 0);
+  const globalHrvBaseline =
+    hrvValues.length > 0
+      ? hrvValues.reduce((a, b) => a + b, 0) / hrvValues.length
+      : 60;
+
+  const rhrValues = restingHrDays.map((d) => d.bpm).filter((v) => v > 0);
+  const rhrBaseline =
+    rhrValues.length > 0
+      ? rhrValues.reduce((a, b) => a + b, 0) / rhrValues.length
+      : 50;
+
+  return allDates.map((date) => {
+    const sleep = sleepByDate.get(date);
+    const hrv = hrvByDate.get(date);
+    const rhr = rhrByDate.get(date);
+    const avgHr = avgHrByDate.get(date);
+
+    const hrvBaselineMid =
+      hrv?.baselineMin && hrv?.baselineMax
+        ? (hrv.baselineMin + hrv.baselineMax) / 2
+        : globalHrvBaseline;
+
+    const hrvDeltaPct =
+      hrv?.avgHrv && hrvBaselineMid > 0
+        ? Math.round(((hrv.avgHrv - hrvBaselineMid) / hrvBaselineMid) * 100)
+        : undefined;
+
+    const restingHrDelta =
+      rhr?.bpm !== undefined ? Math.round(rhr.bpm - rhrBaseline) : undefined;
+
+    const sleepScore =
+      sleep?.sleepScore ??
+      (sleep && sleep.totalMinutes > 0
+        ? clamp(
+            Math.round(
+              (sleep.totalMinutes / 480) * 72 +
+                (sleep.deepPct ?? 20) * 0.65 +
+                (sleep.remPct ?? 20) * 0.55 -
+                (sleep.awakeMinutes ?? 10) * 0.25,
+            ),
+            15,
+            99,
+          )
+        : null);
+
+    const nativePct =
+      date === selectedDate && recoveryStatus?.percent !== undefined
+        ? recoveryStatus.percent
+        : undefined;
+
+    const hrvComp =
+      hrvDeltaPct !== undefined
+        ? clamp(72 + hrvDeltaPct * 1.4, 25, 98)
+        : (nativePct ?? 75);
+    const rhrComp =
+      restingHrDelta !== undefined
+        ? clamp(75 - restingHrDelta * 3.5, 25, 98)
+        : (nativePct ?? 75);
+    const sleepComp = sleepScore ?? 75;
+
+    const recoveryScore =
+      nativePct !== undefined
+        ? clamp(
+            Math.round(
+              nativePct * 0.55 +
+                hrvComp * 0.25 +
+                rhrComp * 0.1 +
+                sleepComp * 0.1,
+            ),
+            5,
+            99,
+          )
+        : clamp(
+            Math.round(hrvComp * 0.55 + rhrComp * 0.25 + sleepComp * 0.2),
+            5,
+            99,
+          );
+
+    return {
+      date,
+      recoveryScore,
+      tier: getRecoveryTier(recoveryScore),
+      hrvMs: hrv?.avgHrv,
+      restingHr: rhr?.bpm,
+      avgHr: avgHr?.bpm,
+      sleepScore,
+    };
+  });
+}
+
 export function computeBiometricHero(params: {
   selectedDate: string;
   sleepDays: SleepDay[];

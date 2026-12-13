@@ -7,10 +7,11 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test src/lib/coros/__tests__/coros.test.ts"
+    "test": "tsx --test src/lib/coros/__tests__/coros.test.ts src/lib/db/__tests__/archive.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@neondatabase/serverless": "^1.2.2",
     "@ui-sdk/core": "^0.1.0-beta.13",
     "@ui-sdk/react": "^0.1.0-beta.13",
     "class-variance-authority": "^0.7.1",

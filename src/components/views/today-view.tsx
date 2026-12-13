@@ -334,7 +334,7 @@ export function TodayView({
               className="bg-white/10 text-slate-100"
               onClick={() => onNavigateTab("biology", "sleep")}
             >
-              7 jours
+              Historique
             </GlassButton>
           </div>
 

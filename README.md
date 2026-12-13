@@ -58,9 +58,26 @@ Pour installer **COROS Extended** sur iPhone ou Android, l'application doit êtr
 ```env
 COROS_SESSION_SECRET=<clé-aléatoire-de-32-octets-ou-plus>
 NEXT_PUBLIC_APP_URL=https://votre-domaine.vercel.app
+
+# Archive privée Neon PostgreSQL (propriétaire uniquement)
+DATABASE_URL=postgresql://user:pass@ep-xxx.eu-central-1.aws.neon.tech/neondb?sslmode=require
+COROS_OWNER_ID=<identifiant-affiché-dans-l-onglet-COROS-au-premier-branchement>
+COROS_DATA_ENCRYPTION_KEY=<clé-aléatoire-de-32-octets-ou-plus>
 ```
 
-*(Générez un secret avec `openssl rand -hex 32`.)*
+*(Générez vos secrets avec `openssl rand -hex 32`.)*
+
+---
+
+## Archive privée Neon PostgreSQL (Propriétaire uniquement)
+
+Lorsque d'autres utilisateurs se connectent à votre déploiement Vercel, ils restent **100 % stateless** via le serveur MCP officiel COROS (aucune donnée n'est écrite en base pour eux).
+
+Dès que **`COROS_OWNER_ID`** correspond au compte connecté (vérification cryptographique côté serveur en temps constant) :
+- **Stockage chiffré AES-256-GCM** : chaque journée biométrique (`coros_daily_records`), activité (`coros_activities`) et évaluation (`coros_snapshots`) est chiffrée côté application avant d'être écrite dans Neon (`owner_hash` dérivé par HMAC-SHA256).
+- **Compatible Vercel & sans pause hebdomadaire** : utilise `@neondatabase/serverless` sur HTTP (réveil automatique en ~300 ms, zéro pool TCP) et un backfill piloté depuis l'onglet **COROS** par tranches de 30 jours maximum.
+- **Plages multi-horizons** : les pilules `14j · 30j · 90j · 1 an` apparaissent dans la barre supérieure pour explorer l'historique et exporter une sauvegarde JSON complète (`/api/coros/archive/export`).
+- **Schéma SQL** : les tables sont créées automatiquement au premier accès, ou peuvent être appliquées manuellement depuis [`db/neon-schema.sql`](db/neon-schema.sql).
 
 ### Installer sur téléphone
 

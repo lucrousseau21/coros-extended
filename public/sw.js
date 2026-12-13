@@ -1,6 +1,5 @@
-const CACHE_VERSION = "coros-extended-v1";
+const CACHE_VERSION = "coros-extended-v2";
 const STATIC_ASSETS = [
-  "/",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/apple-touch-icon.png",
@@ -42,7 +41,14 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Cache-first for immutable Next.js static bundles and icons
+  // Never cache Next.js dev chunks on localhost/127.0.0.1
+  const isLocalDev =
+    url.hostname === "localhost" || url.hostname === "127.0.0.1";
+  if (isLocalDev && url.pathname.startsWith("/_next/")) {
+    return;
+  }
+
+  // Cache-first for immutable Next.js production bundles and icons
   if (
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/icons/") ||

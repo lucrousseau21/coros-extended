@@ -1,5 +1,6 @@
 import "server-only";
 import crypto from "node:crypto";
+import { extractUserIdFromTokenResponse } from "./archive-merge";
 import {
   COROS_REGIONS,
   type CorosRegion,
@@ -153,6 +154,7 @@ function tokenResponseToSession(
     mcpUrl: string;
     region: CorosRegion;
     fallbackRefreshToken?: string;
+    fallbackUserId?: string;
   },
 ): CorosTokenSession {
   const accessToken = payload.access_token;
@@ -175,6 +177,7 @@ function tokenResponseToSession(
     scope:
       typeof payload.scope === "string" ? payload.scope : DEFAULT_SCOPES,
     clientId: meta.clientId,
+    userId: extractUserIdFromTokenResponse(payload) ?? meta.fallbackUserId,
     issuer: meta.issuer,
     mcpUrl: meta.mcpUrl,
     region: meta.region,
@@ -259,6 +262,7 @@ export async function refreshCorosToken(
     mcpUrl: session.mcpUrl,
     region: session.region,
     fallbackRefreshToken: session.refreshToken,
+    fallbackUserId: session.userId,
   });
 }
 

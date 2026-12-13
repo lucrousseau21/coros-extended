@@ -37,6 +37,7 @@ export interface CorosTokenSession {
   tokenType: string;
   scope: string;
   clientId?: string;
+  userId?: string;
   issuer: string;
   mcpUrl: string;
   region: CorosRegion;
@@ -358,6 +359,46 @@ export interface BiometricHeroSummary {
   coachSummary: string;
 }
 
+export interface ArchivedDailyRecord {
+  date: string;
+  sleep?: SleepDay;
+  hrv?: HrvDay;
+  restingHr?: HeartRateDay;
+  avgHr?: HeartRateDay;
+  stress?: StressDay;
+  stressTimeline?: StressPoint[];
+  healthCheck?: HealthCheckSnapshot;
+  dailyHealth?: DailyHealthSummary;
+  loadPoint?: DailyLoadPoint;
+  recoveryStatus?: RecoveryStatus;
+}
+
+export interface ArchiveStats {
+  totalDays: number;
+  sleepDays: number;
+  hrvDays: number;
+  hrDays: number;
+  stressDays: number;
+  loadDays: number;
+  totalActivities: number;
+  oldestDate?: string;
+  newestDate?: string;
+  oldestBackfilledDate?: string;
+  lastSyncedAt?: string;
+  totalSyncChunks: number;
+  encrypted: true;
+}
+
+export interface DashboardArchiveMeta {
+  enabled: boolean;
+  source: "merged" | "neon-only" | "live-only";
+  totalDays: number;
+  totalActivities: number;
+  oldestDate?: string;
+  newestDate?: string;
+  warning?: string;
+}
+
 export interface DashboardPayload {
   source: "coros" | "demo";
   region?: CorosRegion;
@@ -382,4 +423,5 @@ export interface DashboardPayload {
   devices: CorosDevice[];
   toolErrors: Record<string, string>;
   rawResponses: Record<string, string>;
+  archive?: DashboardArchiveMeta;
 }

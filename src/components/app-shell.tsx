@@ -53,7 +53,22 @@ interface AuthStatusState {
   expiresAtEpoch?: number;
   hasLocalCliToken?: boolean;
   localCliRegion?: CorosRegion | null;
+  isOwner?: boolean;
+  archiveEnabled?: boolean;
+  archiveMissingConfig?: string[];
+  ownerSetupPending?: boolean;
+  currentAccountId?: string;
 }
+
+type HistoryRangeDays = 14 | 30 | 90 | 180 | 365;
+
+const HISTORY_RANGE_OPTIONS: Array<{ value: `${HistoryRangeDays}`; label: string }> = [
+  { value: "14", label: "14j" },
+  { value: "30", label: "30j" },
+  { value: "90", label: "90j" },
+  { value: "180", label: "6 mois" },
+  { value: "365", label: "1 an" },
+];
 
 function shiftIsoDate(isoDate: string, deltaDays: number): string {
   const dt = new Date(`${isoDate}T12:00:00Z`);
@@ -106,6 +121,7 @@ export function AppShell() {
   const [selectedDate, setSelectedDate] = useState<string>(() =>
     new Date().toISOString().slice(0, 10),
   );
+  const [historyDays, setHistoryDays] = useState<HistoryRangeDays>(14);
   const [data, setData] = useState<DashboardPayload>(() =>
     buildDemoDashboard(new Date().toISOString().slice(0, 10)),
   );
@@ -115,6 +131,10 @@ export function AppShell() {
   const [selectedActivity, setSelectedActivity] =
     useState<SportActivity | null>(null);
   const [activityModalOpen, setActivityModalOpen] = useState(false);
+
+  const effectiveHistoryDays: HistoryRangeDays = authStatus.archiveEnabled
+    ? historyDays
+    : 14;
 
   useEffect(() => {
     setGlassTempo("quick");
@@ -126,6 +146,9 @@ export function AppShell() {
       if (res.ok) {
         const json = (await res.json()) as AuthStatusState;
         setAuthStatus(json);
+        if (!json.archiveEnabled) {
+          setHistoryDays(14);
+        }
       }
     } catch {
       // Ignore transient status fetch failure
@@ -133,9 +156,13 @@ export function AppShell() {
   }, []);
 
   const fetchDashboard = useCallback(
-    async (dateStr: string, forceRefresh = false) => {
+    async (
+      dateStr: string,
+      forceRefresh = false,
+      daysOverride?: HistoryRangeDays,
+    ) => {
       const params = new URLSearchParams({
-        days: "14",
+        days: String(daysOverride ?? effectiveHistoryDays),
         date: dateStr,
       });
       if (forceRefresh) params.set("refresh", "1");
@@ -147,6 +174,7 @@ export function AppShell() {
         if (res.status === 401) {
           toast.error("Session COROS expirée — reconnexion requise.");
           setAuthStatus({ connected: false });
+          setHistoryDays(14);
           return;
         }
         throw new Error("Impossible de récupérer les données COROS.");
@@ -154,7 +182,7 @@ export function AppShell() {
       const payload = (await res.json()) as DashboardPayload;
       setData(payload);
     },
-    [],
+    [effectiveHistoryDays],
   );
 
   useEffect(() => {
@@ -162,7 +190,12 @@ export function AppShell() {
     fetch("/api/auth/coros/status", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((json: AuthStatusState | null) => {
-        if (!cancelled && json) setAuthStatus(json);
+        if (!cancelled && json) {
+          setAuthStatus(json);
+          if (!json.archiveEnabled) {
+            setHistoryDays(14);
+          }
+        }
       })
       .catch(() => {});
     return () => {
@@ -173,7 +206,7 @@ export function AppShell() {
   useEffect(() => {
     let cancelled = false;
     const params = new URLSearchParams({
-      days: "14",
+      days: String(effectiveHistoryDays),
       date: selectedDate,
     });
     fetch(`/api/coros/dashboard?${params.toString()}`, { cache: "no-store" })
@@ -182,6 +215,7 @@ export function AppShell() {
         if (res.status === 401) {
           toast.error("Session COROS expirée — reconnexion requise.");
           setAuthStatus({ connected: false });
+          setHistoryDays(14);
           return;
         }
         if (!res.ok) return;
@@ -192,7 +226,7 @@ export function AppShell() {
     return () => {
       cancelled = true;
     };
-  }, [selectedDate]);
+  }, [selectedDate, effectiveHistoryDays]);
 
   // Handle OAuth callback flags cleanly
   useEffect(() => {
@@ -271,6 +305,14 @@ export function AppShell() {
               >
                 {data.source === "coros" ? "LIVE" : "DÉMO"}
               </span>
+              {authStatus.archiveEnabled ? (
+                <span
+                  title="Archive privée Neon chiffrée AES-256-GCM active"
+                  className="hidden shrink-0 items-center rounded-full bg-violet-500/20 px-2 py-0.5 text-[10px] font-bold tracking-wider text-violet-200 uppercase ring-1 ring-violet-400/35 sm:inline-flex"
+                >
+                  NEON
+                </span>
+              ) : null}
             </div>
           </div>
 
@@ -332,13 +374,26 @@ export function AppShell() {
       <main className="mx-auto w-full max-w-6xl flex-1 px-3 pt-3 sm:px-6 sm:pt-5">
         {/* Date Navigator Row (dedicated clean row below sticky header so DateReel opens cleanly downward) */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs text-slate-400">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
             <span className="font-semibold text-slate-200">
               {formatFrenchDate(selectedDate)}
             </span>
-            <span className="ml-2 hidden font-mono text-[11px] sm:inline">
+            <span className="hidden font-mono text-[11px] sm:inline">
               {selectedDate}
             </span>
+            {authStatus.archiveEnabled ? (
+              <div className="ml-1">
+                <GlassTabs
+                  aria-label="Plage d'historique Neon"
+                  size="sm"
+                  value={`${effectiveHistoryDays}` as `${HistoryRangeDays}`}
+                  onValueChange={(val) =>
+                    setHistoryDays(Number(val) as HistoryRangeDays)
+                  }
+                  options={HISTORY_RANGE_OPTIONS}
+                />
+              </div>
+            ) : null}
           </div>
 
           <div className="flex items-center gap-2">
@@ -371,6 +426,7 @@ export function AppShell() {
                 over="edge"
                 side="bottom"
                 align="end"
+                initialFocus="content"
                 className="w-80"
               >
                 <GlassPopoverTitle>Choisir une date</GlassPopoverTitle>

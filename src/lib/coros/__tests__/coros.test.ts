@@ -7,8 +7,10 @@ import {
 } from "../metrics";
 import {
   parseActivityDetail,
+  parseDailyHealthData,
   parseFitnessAssessment,
   parseHealthCheckTimeSeries,
+  parseHeartRateTrend,
   parseRecoveryStatus,
   parseSleepHrv,
   parseSleepOverview,
@@ -195,6 +197,37 @@ Load Ratio: 0.91`;
     assert.equal(parsed.dailyLoadSeries[2].date, "2026-12-13");
     assert.equal(parsed.dailyLoadSeries[2].load, 34);
     assert.equal(parsed.dailyLoadSeries[2].baseFitness, 56);
+  });
+
+  it("parses live COROS EU queryDailyHealthData (--- YYYYMMDD ---) and queryRestingHeartRate", () => {
+    const dailySample = `Daily Health Data — Last 7 days | Resting HR: 44 bpm | HRV Baseline: 42 ms
+Note: sleep entries are dated by their wake-up day.
+
+--- 20261207 ---
+Steps: 8,046 | Calories: 342 kcal | Exercise: 6 min
+Stress: Avg 24
+
+--- 20261213 ---
+Steps: 213 | Calories: 68 kcal | Exercise: 0 min
+Stress: Avg 16`;
+
+    const daily = parseDailyHealthData(dailySample);
+    assert.equal(daily.length, 2);
+    assert.equal(daily[0].date, "2026-12-07");
+    assert.equal(daily[0].steps, 8046);
+    assert.equal(daily[0].calories, 342);
+    assert.equal(daily[0].workoutMinutes, 6);
+    assert.equal(daily[0].avgStress, 24);
+    assert.equal(daily[1].date, "2026-12-13");
+    assert.equal(daily[1].steps, 213);
+
+    const rhr = parseHeartRateTrend(
+      `Resting Heart Rate — Last 30 days\n========================\n\n2026-12-13: 51 bpm\n2026-11-14: 49 bpm`,
+    );
+    assert.equal(rhr.length, 2);
+    assert.equal(rhr[0].bpm, 51);
+    assert.equal(rhr[1].date, "2026-11-14");
+    assert.equal(rhr[1].bpm, 49);
   });
 });
 
