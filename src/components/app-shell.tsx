@@ -354,7 +354,7 @@ export function AppShell() {
   );
 
   return (
-    <div className="relative flex min-h-dvh flex-col pb-28 md:pb-10">
+    <div className="relative flex min-h-dvh flex-col pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-10">
       {preferences.ambientAura ? (
         <AmbientAura
           recoveryTier={data.hero.recoveryTier}
@@ -659,13 +659,13 @@ export function AppShell() {
         aria-label={t.nav.mobileNavAria}
         className="safe-bottom pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center bg-gradient-to-t from-[#080A0E] via-[#080A0E]/85 to-transparent px-3 pt-6 pb-3 md:hidden"
       >
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="pointer-events-auto flex max-w-full items-center gap-2">
           <GlassTabs<MainTab>
             aria-label={t.nav.mobileTabsAria}
             value={activeTab === "settings" ? null : activeTab}
             onValueChange={setActiveTab}
             size="lg"
-            className="max-w-full shadow-2xl"
+            className="max-w-full shadow-2xl [&_[role=radio]]:w-10 [&_[role=radio]]:gap-0 [&_[role=radio]]:px-0 sm:[&_[role=radio]]:w-auto sm:[&_[role=radio]]:gap-2 sm:[&_[role=radio]]:px-4"
             options={[
               {
                 value: "today",

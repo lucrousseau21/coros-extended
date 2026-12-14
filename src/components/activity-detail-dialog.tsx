@@ -448,7 +448,7 @@ export function ActivityDetailDialog({
                           <TableCell className="font-semibold text-white">
                             #{lap.lapIndex}
                           </TableCell>
-                          <TableCell className="text-slate-300">
+                          <TableCell className="whitespace-nowrap text-slate-300">
                             {lap.distanceMeters > 0
                               ? formatDistance(
                                   lap.distanceMeters / 1000,
@@ -457,7 +457,7 @@ export function ActivityDetailDialog({
                                 )
                               : "—"}
                           </TableCell>
-                          <TableCell className="text-sky-300">
+                          <TableCell className="whitespace-nowrap text-sky-300">
                             {formatPaceSeconds(
                               lap.avgPaceSeconds,
                               preferences.unitSystem,

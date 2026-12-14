@@ -533,8 +533,8 @@ const frMessages = {
     languageHint:
       "En mode Auto, le site suit la langue de votre navigateur (français pour les utilisateurs francophones, anglais sinon).",
     unitsLabel: "Unités de mesure",
-    unitsMetric: "Métrique (km, m)",
-    unitsImperial: "Impérial (mi, ft)",
+    unitsMetric: "Métrique (km)",
+    unitsImperial: "Impérial (mi)",
     unitsPreviewMetric: "Aperçu : 10.0 km · 4:30 /km · +250 m",
     unitsPreviewImperial: "Aperçu : 6.2 mi · 7:15 /mi · +820 ft",
     goalsCardTitle: "Objectifs quotidiens",
@@ -1119,8 +1119,8 @@ const enMessages: Messages = {
     languageHint:
       "In Auto mode, the app adapts to your browser language (French for French-speaking users, English otherwise).",
     unitsLabel: "Measurement units",
-    unitsMetric: "Metric (km, m)",
-    unitsImperial: "Imperial (mi, ft)",
+    unitsMetric: "Metric (km)",
+    unitsImperial: "Imperial (mi)",
     unitsPreviewMetric: "Preview: 10.0 km · 4:30 /km · +250 m",
     unitsPreviewImperial: "Preview: 6.2 mi · 7:15 /mi · +820 ft",
     goalsCardTitle: "Daily Goals",

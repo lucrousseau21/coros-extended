@@ -264,7 +264,7 @@ export function TodayView({
       {/* 2-Column Split: Daily Activity & Stress Timeline + Sleep Phases Summary */}
       <div className="grid gap-4 lg:grid-cols-2">
         {/* Stress & Daily Steps/Calories */}
-        <section className="carbon-surface flex flex-col justify-between rounded-[26px] p-4 sm:p-5">
+        <section className="carbon-surface flex min-w-0 flex-col justify-between rounded-[26px] p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-white">
@@ -332,7 +332,7 @@ export function TodayView({
         </section>
 
         {/* Sleep Stages Quick Card */}
-        <section className="carbon-surface flex flex-col justify-between rounded-[26px] p-4 sm:p-5">
+        <section className="carbon-surface flex min-w-0 flex-col justify-between rounded-[26px] p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
@@ -439,11 +439,11 @@ export function TodayView({
 
       {/* Today's Activities & Planned Sessions */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <section className="carbon-surface rounded-[26px] p-4 sm:p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
-              <Activity className="size-4 text-orange-400" />
-              {t.today.recentWorkouts}
+        <section className="carbon-surface min-w-0 rounded-[26px] p-4 sm:p-5">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h3 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-white">
+              <Activity className="size-4 shrink-0 text-orange-400" />
+              <span className="truncate">{t.today.recentWorkouts}</span>
             </h3>
             <GlassButton
               size="sm"
@@ -461,7 +461,7 @@ export function TodayView({
                 key={act.labelId}
                 type="button"
                 onClick={() => onSelectActivity(act)}
-                className="carbon-subsurface flex w-full items-center justify-between gap-3 rounded-2xl p-3 text-left transition-colors hover:bg-white/[0.06]"
+                className="carbon-subsurface flex w-full min-w-0 items-center justify-between gap-3 rounded-2xl p-3 text-left transition-colors hover:bg-white/[0.06]"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
@@ -494,7 +494,7 @@ export function TodayView({
                     ) : null}
                   </div>
                 </div>
-                <div className="text-right">
+                <div className="shrink-0 text-right">
                   <div className="font-mono text-base font-bold text-orange-300 tabular-nums">
                     {act.strainContribution.toFixed(1)}
                   </div>
@@ -507,7 +507,7 @@ export function TodayView({
           </div>
         </section>
 
-        <section className="carbon-surface rounded-[26px] p-4 sm:p-5">
+        <section className="carbon-surface min-w-0 rounded-[26px] p-4 sm:p-5">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
               <CalendarClock className="size-4 text-emerald-400" />
