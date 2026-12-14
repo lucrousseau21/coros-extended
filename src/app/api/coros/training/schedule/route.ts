@@ -4,8 +4,13 @@ import {
   readCorosSession,
   writeCorosSessionCookies,
 } from "@/lib/coros/session";
+import { getMessages } from "@/lib/i18n/messages";
+import { resolveLocaleFromNextRequest } from "@/lib/i18n/server";
 
 export async function POST(request: NextRequest) {
+  const locale = resolveLocaleFromNextRequest(request);
+  const apiT = getMessages(locale).api;
+
   const body = (await request.json().catch(() => ({}))) as {
     action?: "schedule" | "create_scheduled" | "create_library";
     workoutId?: string;
@@ -21,10 +26,7 @@ export async function POST(request: NextRequest) {
 
   if (!session) {
     return NextResponse.json(
-      {
-        error:
-          "Mode Démo actif. Connectez votre compte COROS dans l'onglet Connexion pour synchroniser des séances sur votre calendrier COROS.",
-      },
+      { error: apiT.demoScheduleError },
       { status: 401 },
     );
   }
@@ -38,16 +40,20 @@ export async function POST(request: NextRequest) {
       date: compactDate,
     });
   } else if (body.action === "create_library") {
-    const course = body.course ?? buildQuickCourse(body);
+    const course =
+      body.course ??
+      buildQuickCourse(body, apiT.defaultQuickWorkoutName, apiT.defaultMainSection);
     outcome = await client.callTool("createSingleWorkout", { course });
   } else {
     if (!compactDate) {
       return NextResponse.json(
-        { error: "Date requise au format YYYY-MM-DD." },
+        { error: apiT.dateRequired },
         { status: 400 },
       );
     }
-    const course = body.course ?? buildQuickCourse(body);
+    const course =
+      body.course ??
+      buildQuickCourse(body, apiT.defaultQuickWorkoutName, apiT.defaultMainSection);
     outcome = await client.callTool("createScheduledWorkout", {
       date: compactDate,
       course,
@@ -69,19 +75,23 @@ export async function POST(request: NextRequest) {
   return response;
 }
 
-function buildQuickCourse(body: {
-  quickTitle?: string;
-  quickSportType?: number;
-  quickMinutes?: number;
-}): Record<string, unknown> {
+function buildQuickCourse(
+  body: {
+    quickTitle?: string;
+    quickSportType?: number;
+    quickMinutes?: number;
+  },
+  defaultTitle: string,
+  defaultSectionName: string,
+): Record<string, unknown> {
   const minutes = Math.max(10, Math.min(300, Number(body.quickMinutes ?? 40)));
   const sportType = Number(body.quickSportType ?? 1);
   return {
-    name: body.quickTitle?.trim() || "Séance COROS Extended",
+    name: body.quickTitle?.trim() || defaultTitle,
     sportType,
     sections: [
       {
-        name: "Bloc principal",
+        name: defaultSectionName,
         sectionType: 2,
         targetType: 2,
         targetValue: minutes * 60,

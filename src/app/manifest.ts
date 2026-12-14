@@ -2,10 +2,10 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "COROS Extended — Sommeil, Récupération & Effort",
+    name: "COROS Extended — Sleep, Recovery & Strain",
     short_name: "COROS Ext",
     description:
-      "Tableau de bord biométrique avancé pour montres COROS (Sommeil, Récupération, Effort, VFC, Charge & Entraînement) propulsé par le MCP officiel COROS.",
+      "Advanced biometric dashboard for COROS watches (Sleep, Recovery, Strain, HRV, Load & Training) powered by the official COROS MCP.",
     start_url: "/?source=pwa",
     scope: "/",
     display: "standalone",
@@ -13,7 +13,7 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: "#080A0E",
     theme_color: "#080A0E",
     categories: ["fitness", "health", "sports"],
-    lang: "fr",
+    lang: "en",
     icons: [
       {
         src: "/icons/icon-192.png",
@@ -36,25 +36,25 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       {
-        name: "Aujourd'hui",
-        short_name: "Aujourd'hui",
+        name: "Today",
+        short_name: "Today",
         url: "/?tab=today",
         icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }],
       },
       {
-        name: "Biologie & Sommeil",
-        short_name: "Biologie",
+        name: "Biology & Sleep",
+        short_name: "Biology",
         url: "/?tab=biology",
         icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }],
       },
       {
-        name: "Effort & Séances",
-        short_name: "Effort",
+        name: "Strain & Workouts",
+        short_name: "Strain",
         url: "/?tab=strain",
         icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }],
       },
       {
-        name: "Entraînement & GPX",
+        name: "Training & GPX",
         short_name: "Plans",
         url: "/?tab=training",
         icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }],

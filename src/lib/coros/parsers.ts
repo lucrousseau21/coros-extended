@@ -1,3 +1,4 @@
+import type { Locale } from "@/lib/i18n/locale";
 import type {
   ActivityDetailResponse,
   ActivityLap,
@@ -47,16 +48,69 @@ const SPORT_NAMES_FR: Record<number, string> = {
   9807: "Randonnée / Multi",
 };
 
-export function resolveSportName(code: number, fallbackText?: string): string {
-  if (SPORT_NAMES_FR[code]) return SPORT_NAMES_FR[code];
-  if (code >= 100 && code < 200) return "Course / Trail";
-  if (code >= 200 && code < 300) return "Cyclisme";
-  if (code >= 300 && code < 400) return "Natation";
-  if (code >= 400 && code < 500) return "Renforcement";
-  if (fallbackText && !/^Sport\(\d+\)$/i.test(fallbackText.trim())) {
-    return fallbackText.trim();
+const SPORT_NAMES_EN: Record<number, string> = {
+  1: "Running",
+  2: "Cycling",
+  3: "Swimming",
+  4: "Rest / Strength",
+  5: "Trail",
+  100: "Running",
+  101: "Treadmill",
+  102: "Trail",
+  103: "Track",
+  104: "Hike",
+  105: "Walking",
+  200: "Cycling",
+  201: "Indoor Cycling",
+  202: "Gravel / MTB",
+  300: "Pool Swim",
+  301: "Open Water",
+  400: "Strength",
+  402: "Conditioning",
+  500: "Triathlon",
+  9807: "Hike / Multisport",
+};
+
+export function resolveSportName(
+  code: number,
+  fallbackText?: string,
+  locale: Locale = "fr",
+): string {
+  const dict = locale === "en" ? SPORT_NAMES_EN : SPORT_NAMES_FR;
+  if (dict[code]) return dict[code];
+  if (code >= 100 && code < 200) {
+    return locale === "en" ? "Run / Trail" : "Course / Trail";
   }
-  return code ? `Sport #${code}` : "Activité";
+  if (code >= 200 && code < 300) {
+    return locale === "en" ? "Cycling" : "Cyclisme";
+  }
+  if (code >= 300 && code < 400) {
+    return locale === "en" ? "Swimming" : "Natation";
+  }
+  if (code >= 400 && code < 500) {
+    return locale === "en" ? "Strength" : "Renforcement";
+  }
+  if (fallbackText && !/^Sport\(\d+\)$/i.test(fallbackText.trim())) {
+    const clean = fallbackText.trim();
+    if (locale === "en" && clean === "Séance COROS") {
+      return "COROS Workout";
+    }
+    return clean;
+  }
+  return code ? `Sport #${code}` : locale === "en" ? "Activity" : "Activité";
+}
+
+export function localizeRaceDistance(
+  distanceLabel: string,
+  locale: Locale = "fr",
+): string {
+  if (locale === "en" && distanceLabel === "Semi-marathon") {
+    return "Half Marathon";
+  }
+  if (locale === "fr" && distanceLabel === "Half Marathon") {
+    return "Semi-marathon";
+  }
+  return distanceLabel;
 }
 
 export function tryParseJson(raw: unknown): unknown {
@@ -671,6 +725,7 @@ export function parseDailyHealthData(
 export function parseRecoveryStatus(
   rawText: string,
   structured?: unknown,
+  locale: Locale = "fr",
 ): RecoveryStatus | null {
   const json = tryParseJson(structured ?? rawText);
   if (json && typeof json === "object" && !Array.isArray(json)) {
@@ -681,7 +736,9 @@ export function parseRecoveryStatus(
     if (Number.isFinite(percent) && percent > 0) {
       return {
         percent,
-        level: String(obj.level ?? obj.status ?? "Bonne"),
+        level: String(
+          obj.level ?? obj.status ?? (locale === "en" ? "Good" : "Bonne"),
+        ),
         hoursToFullRecovery:
           obj.hoursToFullRecovery !== undefined
             ? Number(obj.hoursToFullRecovery)
@@ -700,9 +757,22 @@ export function parseRecoveryStatus(
   const levelMatch = rawText.match(/(?:Level|Status|État)\s*:\s*([^\n]+)/i);
   const hoursMatch = rawText.match(/(\d+(?:\.\d+)?)\s*(?:h|hours?)/i);
 
+  const fallbackLevel =
+    locale === "en"
+      ? percent >= 70
+        ? "High"
+        : percent >= 40
+          ? "Moderate"
+          : "Fatigue"
+      : percent >= 70
+        ? "Élevée"
+        : percent >= 40
+          ? "Modérée"
+          : "Fatigue";
+
   return {
     percent: Math.max(0, Math.min(100, Math.round(percent))),
-    level: levelMatch?.[1]?.trim() || (percent >= 70 ? "Élevée" : percent >= 40 ? "Modérée" : "Fatigue"),
+    level: levelMatch?.[1]?.trim() || fallbackLevel,
     hoursToFullRecovery: hoursMatch ? Number(hoursMatch[1]) : undefined,
     rawText,
   };
@@ -875,6 +945,7 @@ export function parseTrainingLoadAssessment(
 export function parseFitnessAssessment(
   rawText: string,
   structured?: unknown,
+  locale: Locale = "fr",
 ): FitnessAssessment | null {
   const cleanText = unwrapEscapedText(rawText);
   const json = tryParseJson(structured ?? cleanText);
@@ -891,7 +962,10 @@ export function parseFitnessAssessment(
       runningPower:
         obj.runningPower !== undefined ? Number(obj.runningPower) : undefined,
       racePredictions: Array.isArray(obj.racePredictions)
-        ? (obj.racePredictions as RacePrediction[])
+        ? (obj.racePredictions as RacePrediction[]).map((p) => ({
+            ...p,
+            distanceLabel: localizeRaceDistance(p.distanceLabel, locale),
+          }))
         : [],
       rawText: cleanText,
     };
@@ -918,7 +992,7 @@ export function parseFitnessAssessment(
     ["5 km", /\b5\s*km?(?:\s*Prediction)?\s*:\s*([0-9:]+)/i, 5],
     ["10 km", /\b10\s*km?(?:\s*Prediction)?\s*:\s*([0-9:]+)/i, 10],
     [
-      "Semi-marathon",
+      locale === "en" ? "Half Marathon" : "Semi-marathon",
       /(?:Half\s*Marathon|21\.1\s*km|Semi)(?:\s*Prediction)?\s*:\s*([0-9:]+)/i,
       21.0975,
     ],
@@ -949,6 +1023,7 @@ export function parseFitnessAssessment(
 export function parseSportRecords(
   rawText: string,
   structured?: unknown,
+  locale: Locale = "fr",
 ): SportActivity[] {
   const cleanText = unwrapEscapedText(rawText);
   const json = tryParseJson(structured ?? cleanText);
@@ -967,6 +1042,7 @@ export function parseSportRecords(
         const sportName = resolveSportName(
           sportType,
           typeof obj.sportName === "string" ? obj.sportName : undefined,
+          locale,
         );
         // COROS MCP Issue #8: workout name is often placed in `location`
         const titleCandidate =
@@ -1032,7 +1108,7 @@ export function parseSportRecords(
       rawSportHeader.match(/Sport\((\d+)\)/i) ??
       chunk.match(/sportType\s*[:=]\s*(\d+)/i);
     const sportType = sportCodeMatch ? Number(sportCodeMatch[1]) : 100;
-    const sportName = resolveSportName(sportType, rawSportHeader);
+    const sportName = resolveSportName(sportType, rawSportHeader, locale);
 
     const date =
       headerMatch[2] ||
@@ -1245,6 +1321,7 @@ export function parseFitDownloadUrls(
 export function parseTrainingSchedule(
   rawText: string,
   structured?: unknown,
+  locale: Locale = "fr",
 ): TrainingScheduleDay[] {
   const json = tryParseJson(structured ?? rawText);
   if (Array.isArray(json)) {
@@ -1262,9 +1339,13 @@ export function parseTrainingSchedule(
             workoutId: wo.workoutId ? String(wo.workoutId) : undefined,
             planId: wo.planId ? String(wo.planId) : undefined,
             date,
-            name: String(wo.name ?? wo.title ?? "Séance planifiée"),
+            name: String(
+              wo.name ??
+                wo.title ??
+                (locale === "en" ? "Scheduled Workout" : "Séance planifiée"),
+            ),
             sportType,
-            sportName: resolveSportName(sportType),
+            sportName: resolveSportName(sportType, undefined, locale),
             durationMinutes:
               wo.durationMinutes !== undefined
                 ? Number(wo.durationMinutes)
@@ -1306,7 +1387,7 @@ export function parseTrainingSchedule(
         date,
         name,
         sportType,
-        sportName: resolveSportName(sportType),
+        sportName: resolveSportName(sportType, undefined, locale),
         durationMinutes: workoutMatch[2] ? Number(workoutMatch[2]) : undefined,
         distanceKm: workoutMatch[3] ? Number(workoutMatch[3]) : undefined,
         completed: /completed|terminé/i.test(line),
@@ -1326,7 +1407,21 @@ export function parseTrainingSchedule(
 export function parseTrainingPlanLibrary(
   rawText: string,
   structured?: unknown,
+  locale: Locale = "fr",
 ): TrainingPlanSummary[] {
+  const statusLabelFor = (status: number) =>
+    locale === "en"
+      ? status === 1
+        ? "In Progress"
+        : status === 2
+          ? "Completed"
+          : "Upcoming"
+      : status === 1
+        ? "En cours"
+        : status === 2
+          ? "Terminé"
+          : "À venir";
+
   const json = tryParseJson(structured ?? rawText);
   if (Array.isArray(json)) {
     return json.map((item, idx) => {
@@ -1334,11 +1429,12 @@ export function parseTrainingPlanLibrary(
       const status = Number(o.status ?? 1);
       return {
         planId: String(o.planId ?? o.id ?? idx),
-        name: String(o.name ?? "Plan d'entraînement"),
+        name: String(
+          o.name ?? (locale === "en" ? "Training Plan" : "Plan d'entraînement"),
+        ),
         sportName: typeof o.sportName === "string" ? o.sportName : undefined,
         status,
-        statusLabel:
-          status === 1 ? "En cours" : status === 2 ? "Terminé" : "À venir",
+        statusLabel: statusLabelFor(status),
         weeks: o.weeks !== undefined ? Number(o.weeks) : undefined,
         startDate: typeof o.startDate === "string" ? o.startDate : undefined,
         editable: o.editable !== undefined ? Boolean(o.editable) : status === 1,
@@ -1359,8 +1455,7 @@ export function parseTrainingPlanLibrary(
       planId,
       name: title,
       status,
-      statusLabel:
-        status === 1 ? "En cours" : status === 2 ? "Terminé" : "À venir",
+      statusLabel: statusLabelFor(status),
       weeks,
       editable: /editable\s*[:=]\s*true/i.test(chunk) || status === 1,
     });
@@ -1372,13 +1467,16 @@ export function parseTrainingPlanDetails(
   planId: string,
   rawText: string,
   structured?: unknown,
+  locale: Locale = "fr",
 ): TrainingPlanDetails {
   const json = tryParseJson(structured ?? rawText);
   if (json && typeof json === "object" && !Array.isArray(json)) {
     const o = json as Record<string, unknown>;
     return {
       planId,
-      name: String(o.name ?? "Détails du plan"),
+      name: String(
+        o.name ?? (locale === "en" ? "Plan Details" : "Détails du plan"),
+      ),
       description:
         typeof o.description === "string" ? o.description : undefined,
       phases: Array.isArray(o.phases)
@@ -1392,7 +1490,9 @@ export function parseTrainingPlanDetails(
   }
   return {
     planId,
-    name: rawText.split(/\r?\n/)[0]?.trim() || "Plan d'entraînement",
+    name:
+      rawText.split(/\r?\n/)[0]?.trim() ||
+      (locale === "en" ? "Training Plan" : "Plan d'entraînement"),
     phases: [],
     workouts: [],
     rawText,
@@ -1402,6 +1502,7 @@ export function parseTrainingPlanDetails(
 export function parseWorkoutLibrary(
   rawText: string,
   structured?: unknown,
+  locale: Locale = "fr",
 ): WorkoutLibraryItem[] {
   const json = tryParseJson(structured ?? rawText);
   if (Array.isArray(json)) {
@@ -1410,9 +1511,9 @@ export function parseWorkoutLibrary(
       const sportType = Number(o.sportType ?? 1);
       return {
         workoutId: String(o.workoutId ?? o.id ?? idx),
-        name: String(o.name ?? "Séance"),
+        name: String(o.name ?? (locale === "en" ? "Workout" : "Séance")),
         sportType,
-        sportName: resolveSportName(sportType),
+        sportName: resolveSportName(sportType, undefined, locale),
         sourceType: typeof o.courseType === "string" ? o.courseType : undefined,
         durationMinutes:
           o.durationMinutes !== undefined
@@ -1434,7 +1535,7 @@ export function parseWorkoutLibrary(
       workoutId,
       name,
       sportType,
-      sportName: resolveSportName(sportType),
+      sportName: resolveSportName(sportType, undefined, locale),
       durationMinutes: extractNumber(chunk, /(\d+)\s*min/i),
       distanceKm: extractNumber(chunk, /(\d+(?:\.\d+)?)\s*km/i),
     });
@@ -1479,13 +1580,18 @@ export function parseUserInfo(
 export function parseDevices(
   rawText: string,
   structured?: unknown,
+  locale: Locale = "fr",
 ): CorosDevice[] {
   const json = tryParseJson(structured ?? rawText);
   if (Array.isArray(json)) {
     return json.map((item) => {
       const o = item as Record<string, unknown>;
       return {
-        name: String(o.name ?? o.deviceName ?? "Montre COROS"),
+        name: String(
+          o.name ??
+            o.deviceName ??
+            (locale === "en" ? "COROS Watch" : "Montre COROS"),
+        ),
         model: typeof o.model === "string" ? o.model : undefined,
         firmware: typeof o.firmware === "string" ? o.firmware : undefined,
         batteryPercent:

@@ -1,19 +1,24 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { pollDeviceCliLoginSession } from "@/lib/coros/oauth";
 import {
   clearPendingAuthCookie,
   readPendingAuthCookie,
   writeCorosSessionCookies,
 } from "@/lib/coros/session";
+import { getMessages } from "@/lib/i18n/messages";
+import { resolveLocaleFromNextRequest } from "@/lib/i18n/server";
 
-export async function POST() {
+export async function POST(request: NextRequest) {
+  const locale = resolveLocaleFromNextRequest(request);
+  const apiT = getMessages(locale).api;
+
   try {
     const pending = await readPendingAuthCookie();
     if (!pending || pending.mode !== "device") {
       return NextResponse.json(
         {
           status: "expired",
-          error: "Aucune session d'authentification PWA active.",
+          error: apiT.noActivePwaSession,
         },
         { status: 400 },
       );
@@ -46,9 +51,7 @@ export async function POST() {
       {
         status: "failed",
         error:
-          error instanceof Error
-            ? error.message
-            : "Erreur lors de la vérification du statut COROS.",
+          error instanceof Error ? error.message : apiT.statusCheckError,
       },
       { status: 500 },
     );

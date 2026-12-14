@@ -5,11 +5,16 @@ import {
   readCorosSession,
   writeCorosSessionCookies,
 } from "@/lib/coros/session";
+import { getMessages } from "@/lib/i18n/messages";
+import { resolveLocaleFromNextRequest } from "@/lib/i18n/server";
 
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ labelId: string }> },
 ) {
+  const locale = resolveLocaleFromNextRequest(request);
+  const apiT = getMessages(locale).api;
+
   const { labelId } = await context.params;
   const sportType = Number.parseInt(
     request.nextUrl.searchParams.get("sportType") || "100",
@@ -21,7 +26,7 @@ export async function GET(
     return NextResponse.json({
       demo: true,
       files: [],
-      note: "Connectez votre compte COROS pour télécharger le fichier .FIT original (quota : 50 fichiers / 24h).",
+      note: apiT.demoFitNote,
     });
   }
 

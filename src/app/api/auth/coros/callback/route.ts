@@ -5,8 +5,13 @@ import {
   readPendingAuthCookie,
   writeCorosSessionCookies,
 } from "@/lib/coros/session";
+import { getMessages } from "@/lib/i18n/messages";
+import { resolveLocaleFromNextRequest } from "@/lib/i18n/server";
 
 export async function GET(request: NextRequest) {
+  const locale = resolveLocaleFromNextRequest(request);
+  const apiT = getMessages(locale).api;
+
   const origin =
     process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "") ||
     request.nextUrl.origin;
@@ -32,10 +37,10 @@ export async function GET(request: NextRequest) {
     const pending = await readPendingAuthCookie();
 
     if (!code || !state || !pending) {
-      return redirectWithError("Session OAuth expirée ou paramètres manquants.");
+      return redirectWithError(apiT.oauthExpiredParams);
     }
     if (state !== pending.state) {
-      return redirectWithError("Vérification de sécurité OAuth (state) invalide.");
+      return redirectWithError(apiT.oauthInvalidState);
     }
 
     const session = await exchangeAuthorizationCode({
@@ -55,9 +60,7 @@ export async function GET(request: NextRequest) {
     return response;
   } catch (error) {
     return redirectWithError(
-      error instanceof Error
-        ? error.message
-        : "Erreur lors de la finalisation OAuth COROS.",
+      error instanceof Error ? error.message : apiT.oauthFinalizeError,
     );
   }
 }

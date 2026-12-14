@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import {
   Calendar,
   CheckCircle2,
@@ -35,6 +35,7 @@ import { GlassSelect } from "@/components/liquid-glass/glass-select";
 import { GlassSlideToConfirm } from "@/components/liquid-glass/glass-slide-to-confirm";
 import { toast } from "@/components/liquid-glass/glass-toast";
 import { buildDemoTrainingData } from "@/lib/coros/demo-data";
+import { resolveSportName } from "@/lib/coros/parsers";
 import type {
   DashboardPayload,
   ScheduledWorkoutItem,
@@ -43,6 +44,10 @@ import type {
   TrainingScheduleDay,
   WorkoutLibraryItem,
 } from "@/lib/coros/types";
+import { useI18n } from "@/lib/i18n/context";
+import { formatMessage } from "@/lib/i18n/messages";
+import { usePreferences } from "@/lib/settings/preferences";
+import { formatDistance } from "@/lib/settings/units";
 
 interface TrainingViewProps {
   data: DashboardPayload;
@@ -55,33 +60,47 @@ export function TrainingView({
   initialSubTab = "calendar",
   onRefreshDashboard,
 }: TrainingViewProps) {
-  const [initialDemo] = useState(() => buildDemoTrainingData());
+  const { locale, intlLocale, t } = useI18n();
+  const { preferences } = usePreferences();
+  const demoData = useMemo(() => buildDemoTrainingData(locale), [locale]);
+
   const [subTab, setSubTab] = useState<"calendar" | "plans" | "gpx">(
     initialSubTab,
   );
-  const [schedule, setSchedule] = useState<TrainingScheduleDay[]>(data.schedule);
-  const [plans, setPlans] = useState<TrainingPlanSummary[]>(() =>
-    data.source === "demo" ? initialDemo.plans : [],
+  const [liveSchedule, setLiveSchedule] = useState<TrainingScheduleDay[] | null>(
+    null,
   );
-  const [library, setLibrary] = useState<WorkoutLibraryItem[]>(() =>
-    data.source === "demo" ? initialDemo.library : [],
-  );
-  const [planDetailsMap, setPlanDetailsMap] = useState<
+  const [livePlans, setLivePlans] = useState<TrainingPlanSummary[]>([]);
+  const [liveLibrary, setLiveLibrary] = useState<WorkoutLibraryItem[]>([]);
+  const [livePlanDetailsMap, setLivePlanDetailsMap] = useState<
     Record<string, TrainingPlanDetails>
-  >(() => (data.source === "demo" ? initialDemo.planDetails : {}));
+  >({});
   const [inspectedWorkout, setInspectedWorkout] = useState<string | null>(null);
   const [inspectedTitle, setInspectedTitle] = useState<string>("");
+
+  const schedule =
+    data.source === "demo" ? data.schedule : (liveSchedule ?? data.schedule);
+  const plans = data.source === "demo" ? demoData.plans : livePlans;
+  const library = data.source === "demo" ? demoData.library : liveLibrary;
+  const planDetailsMap =
+    data.source === "demo" ? demoData.planDetails : livePlanDetailsMap;
 
   // Schedule modal state
   const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false);
   const [scheduleDate, setScheduleDate] = useState<string>(data.selectedDate);
-  const [selectedLibraryId, setSelectedLibraryId] = useState<string>(
-    () => initialDemo.library[0]?.workoutId ?? "",
+  const [selectedLibraryId, setSelectedLibraryId] = useState<string>("");
+  const [quickTitleOverride, setQuickTitleOverride] = useState<string | null>(
+    null,
   );
-  const [quickTitle, setQuickTitle] = useState("Footing Endurance 40 min");
   const [quickSport, setQuickSport] = useState<string>("1");
   const [quickMinutes, setQuickMinutes] = useState<string>("40");
   const [submittingSchedule, setSubmittingSchedule] = useState(false);
+
+  const effectiveSelectedLibraryId =
+    selectedLibraryId && library.some((w) => w.workoutId === selectedLibraryId)
+      ? selectedLibraryId
+      : (library[0]?.workoutId ?? "");
+  const quickTitle = quickTitleOverride ?? t.training.defaultQuickTitle;
 
   // GPX / KML upload state
   const [routeFileName, setRouteFileName] = useState<string>("");
@@ -104,15 +123,10 @@ export function TrainingView({
         ) => {
           if (cancelled || !res) return;
           if (res.schedule && res.schedule.length > 0) {
-            setSchedule(res.schedule);
+            setLiveSchedule(res.schedule);
           }
-          if (res.plans) setPlans(res.plans);
-          if (res.library) {
-            setLibrary(res.library);
-            if (res.library[0]) {
-              setSelectedLibraryId(res.library[0].workoutId);
-            }
-          }
+          if (res.plans) setLivePlans(res.plans);
+          if (res.library) setLiveLibrary(res.library);
         },
       )
       .catch(() => {
@@ -122,7 +136,7 @@ export function TrainingView({
     return () => {
       cancelled = true;
     };
-  }, [data.source, data.syncedAt]);
+  }, [data.source, data.syncedAt, locale]);
 
   async function handleExpandPlan(planId: string) {
     if (planDetailsMap[planId] || data.source !== "coros") return;
@@ -132,15 +146,15 @@ export function TrainingView({
       );
       if (!res.ok) throw new Error("Failed");
       const details = (await res.json()) as TrainingPlanDetails;
-      setPlanDetailsMap((prev) => ({ ...prev, [planId]: details }));
+      setLivePlanDetailsMap((prev) => ({ ...prev, [planId]: details }));
     } catch {
-      toast.error("Impossible de charger les détails du plan.");
+      toast.error(t.training.toastPlanDetailError);
     }
   }
 
   async function handleInspectWorkout(item: ScheduledWorkoutItem) {
     setInspectedTitle(item.name);
-    setInspectedWorkout("Chargement des détails COROS...");
+    setInspectedWorkout(t.training.loadingDetails);
     try {
       const params = new URLSearchParams();
       if (item.date) params.set("date", item.date);
@@ -151,11 +165,11 @@ export function TrainingView({
       );
       const json = (await res.json()) as { rawText?: string; name?: string };
       setInspectedWorkout(
-        json.rawText || item.description || "Séance prête sur votre calendrier.",
+        json.rawText || item.description || t.training.workoutReadyFallback,
       );
     } catch {
       setInspectedWorkout(
-        item.description || "Impossible de lire les détails pour le moment.",
+        item.description || t.training.workoutErrorFallback,
       );
     }
   }
@@ -167,7 +181,7 @@ export function TrainingView({
         mode === "library"
           ? {
               action: "schedule",
-              workoutId: selectedLibraryId,
+              workoutId: effectiveSelectedLibraryId,
               date: scheduleDate,
             }
           : {
@@ -185,14 +199,14 @@ export function TrainingView({
       });
       const json = (await res.json()) as { ok?: boolean; error?: string };
       if (!res.ok) {
-        toast.error(json.error || "Impossible de planifier sur COROS.");
+        toast.error(json.error || t.training.toastScheduleError);
         return;
       }
-      toast.success("Séance ajoutée à votre calendrier COROS !");
+      toast.success(t.training.toastScheduleSuccess);
       setScheduleDialogOpen(false);
       onRefreshDashboard();
     } catch {
-      toast.error("Erreur réseau lors de la planification.");
+      toast.error(t.training.toastScheduleNetworkError);
     } finally {
       setSubmittingSchedule(false);
     }
@@ -202,7 +216,7 @@ export function TrainingView({
     const file = e.target.files?.[0];
     if (!file) return;
     if (!/\.(gpx|kml)$/i.test(file.name)) {
-      toast.error("Sélectionnez un fichier .gpx ou .kml valide.");
+      toast.error(t.training.toastInvalidRouteFile);
       return;
     }
     setRouteFileName(file.name);
@@ -218,7 +232,7 @@ export function TrainingView({
 
   async function handleUploadRoute() {
     if (!routeFileName || !routeContent) {
-      throw new Error("Sélectionnez d'abord un fichier GPX ou KML.");
+      throw new Error(t.training.toastSelectRouteFirst);
     }
     const res = await fetch("/api/coros/routes/upload", {
       method: "POST",
@@ -236,9 +250,9 @@ export function TrainingView({
       rawText?: string;
     };
     if (!res.ok) {
-      throw new Error(json.error || "Échec de l'envoi vers COROS.");
+      throw new Error(json.error || t.training.toastUploadError);
     }
-    toast.success("Itinéraire transmis à l'application COROS !");
+    toast.success(t.training.toastUploadSuccess);
   }
 
   const todayStr = data.selectedDate;
@@ -253,16 +267,14 @@ export function TrainingView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold tracking-tight text-white">
-            Entraînement, Plans & Parcours
+            {t.training.title}
           </h2>
-          <p className="text-xs text-slate-400">
-            Calendrier COROS, bibliothèque de séances, plans et import GPX/KML vers montre
-          </p>
+          <p className="text-xs text-slate-400">{t.training.subtitle}</p>
         </div>
 
         <div className="max-w-full">
           <GlassTabs
-            aria-label="Sous-sections entraînement"
+            aria-label={t.training.subTabsAria}
             value={subTab}
             onValueChange={setSubTab}
             size="sm"
@@ -271,8 +283,10 @@ export function TrainingView({
                 value: "calendar",
                 label: (
                   <>
-                    <span className="sm:hidden">Agenda</span>
-                    <span className="hidden sm:inline">Calendrier</span>
+                    <span className="sm:hidden">{t.training.calendarShort}</span>
+                    <span className="hidden sm:inline">
+                      {t.training.calendarFull}
+                    </span>
                   </>
                 ),
                 icon: <Calendar />,
@@ -281,8 +295,10 @@ export function TrainingView({
                 value: "plans",
                 label: (
                   <>
-                    <span className="sm:hidden">Plans</span>
-                    <span className="hidden sm:inline">Plans & Séances</span>
+                    <span className="sm:hidden">{t.training.plansShort}</span>
+                    <span className="hidden sm:inline">
+                      {t.training.plansFull}
+                    </span>
                   </>
                 ),
                 icon: <ClipboardList />,
@@ -291,8 +307,10 @@ export function TrainingView({
                 value: "gpx",
                 label: (
                   <>
-                    <span className="sm:hidden">GPX</span>
-                    <span className="hidden sm:inline">Importer GPX</span>
+                    <span className="sm:hidden">{t.training.gpxShort}</span>
+                    <span className="hidden sm:inline">
+                      {t.training.gpxFull}
+                    </span>
                   </>
                 ),
                 icon: <Route />,
@@ -305,9 +323,7 @@ export function TrainingView({
       {subTab === "calendar" ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs text-slate-400">
-              Semaine synchronisée via `queryTrainingSchedule`
-            </span>
+            <span className="text-xs text-slate-400">{t.training.syncNote}</span>
 
             <GlassDialog
               open={scheduleDialogOpen}
@@ -319,28 +335,28 @@ export function TrainingView({
                 className="bg-emerald-500/85 text-white"
                 icon={<Plus />}
               >
-                Planifier une séance
+                {t.training.scheduleBtn}
               </GlassDialogTrigger>
               <GlassDialogContent className="w-[min(94vw,32rem)]">
                 <GlassDialogTitle className="text-left">
-                  Planifier sur le calendrier COROS
+                  {t.training.dialogTitle}
                 </GlassDialogTitle>
                 <GlassDialogDescription className="mt-1.5 text-left">
-                  Choisissez une date (jusqu&apos;à +90 jours) et créez une séance libre ou issue de votre bibliothèque.
+                  {t.training.dialogDesc}
                 </GlassDialogDescription>
 
                 <div className="mt-4 max-h-[58dvh] min-h-0 space-y-4 overflow-y-auto pr-1 text-left">
                   <div className="flex flex-col items-center rounded-2xl border border-white/10 bg-black/25 p-3">
                     <span className="mb-2 text-xs font-medium text-slate-300">
-                      Date souhaitée
+                      {t.training.targetDate}
                     </span>
                     <GlassDateReel
                       mode="date"
-                      aria-label="Date de la séance"
+                      aria-label={t.training.dateAria}
                       value={scheduleDate}
                       min={todayStr}
                       max={maxScheduleDate}
-                      locale="fr-FR"
+                      locale={intlLocale}
                       intro={false}
                       onValueChange={(val) => {
                         if (val) setScheduleDate(val);
@@ -351,13 +367,13 @@ export function TrainingView({
                   {library.length > 0 ? (
                     <div className="space-y-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
                       <GlassSelect
-                        label="Depuis votre bibliothèque"
-                        value={selectedLibraryId}
+                        label={t.training.fromLibrary}
+                        value={effectiveSelectedLibraryId}
                         onValueChange={(v) => v && setSelectedLibraryId(v)}
                         className="w-full"
                         options={library.map((item) => ({
                           value: item.workoutId,
-                          label: `${item.name} (${item.sportName})`,
+                          label: `${item.name} (${resolveSportName(item.sportType, item.sportName, locale)})`,
                         }))}
                       />
                       <GlassButton
@@ -365,38 +381,40 @@ export function TrainingView({
                         material="tinted"
                         className="w-full bg-sky-500/80 text-white"
                         onClick={() => handleCreateOrSchedule("library")}
-                        disabled={submittingSchedule || !selectedLibraryId}
+                        disabled={
+                          submittingSchedule || !effectiveSelectedLibraryId
+                        }
                       >
-                        Planifier la séance sélectionnée
+                        {t.training.scheduleSelected}
                       </GlassButton>
                     </div>
                   ) : null}
 
                   <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
                     <div className="text-xs font-semibold text-slate-200">
-                      Ou créer une nouvelle séance rapide
+                      {t.training.orQuickWorkout}
                     </div>
                     <GlassInput
                       value={quickTitle}
-                      onValueChange={setQuickTitle}
-                      placeholder="Nom de la séance"
+                      onValueChange={(v) => setQuickTitleOverride(v)}
+                      placeholder={t.training.workoutNamePlaceholder}
                       className="w-full"
                     />
                     <div className="grid grid-cols-2 gap-3">
                       <GlassSelect
-                        label="Sport"
+                        label={t.training.sportLabel}
                         value={quickSport}
                         onValueChange={(v) => v && setQuickSport(v)}
                         className="w-full"
                         options={[
-                          { value: "1", label: "Course à pied" },
-                          { value: "5", label: "Trail" },
-                          { value: "2", label: "Cyclisme" },
+                          { value: "1", label: t.training.sports.run },
+                          { value: "5", label: t.training.sports.trail },
+                          { value: "2", label: t.training.sports.bike },
                         ]}
                       />
                       <div className="flex flex-col gap-2">
                         <label className="text-sm font-medium text-white">
-                          Durée (min)
+                          {t.training.durationMin}
                         </label>
                         <GlassInput
                           type="number"
@@ -411,7 +429,7 @@ export function TrainingView({
                 </div>
 
                 <GlassDialogFooter>
-                  <GlassDialogClose>Annuler</GlassDialogClose>
+                  <GlassDialogClose>{t.common.cancel}</GlassDialogClose>
                   <button
                     type="button"
                     data-glass-pick=""
@@ -419,7 +437,9 @@ export function TrainingView({
                     disabled={submittingSchedule}
                     className="inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0091ff] px-5 text-[15px] font-semibold whitespace-nowrap text-white outline-none transition-[background-color,scale] duration-150 select-none hover:brightness-110 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    {submittingSchedule ? "Envoi..." : "Créer sur COROS"}
+                    {submittingSchedule
+                      ? t.training.sending
+                      : t.training.createOnCoros}
                   </button>
                 </GlassDialogFooter>
               </GlassDialogContent>
@@ -439,7 +459,9 @@ export function TrainingView({
                   </span>
                   <span className="text-[11px] text-slate-400">
                     {day.workouts.length}{" "}
-                    {day.workouts.length > 1 ? "séances" : "séance"}
+                    {day.workouts.length > 1
+                      ? t.training.workoutPlural
+                      : t.training.workoutSingular}
                   </span>
                 </div>
 
@@ -461,16 +483,24 @@ export function TrainingView({
                           ) : null}
                         </div>
                         <div className="mt-1 font-mono text-xs text-slate-400 tabular-nums">
-                          {wo.sportName}
-                          {wo.durationMinutes ? ` · ${wo.durationMinutes} min` : ""}
-                          {wo.distanceKm ? ` · ${wo.distanceKm} km` : ""}
+                          {resolveSportName(wo.sportType, wo.sportName, locale)}
+                          {wo.durationMinutes
+                            ? ` · ${wo.durationMinutes} ${t.common.min}`
+                            : ""}
+                          {wo.distanceKm
+                            ? ` · ${formatDistance(
+                                wo.distanceKm,
+                                preferences.unitSystem,
+                                1,
+                              )}`
+                            : ""}
                         </div>
                       </button>
                     ))}
                   </div>
                 ) : (
                   <div className="flex h-20 items-center justify-center rounded-2xl border border-dashed border-white/10 text-xs text-slate-500">
-                    Repos
+                    {t.training.restDay}
                   </div>
                 )}
               </div>
@@ -481,14 +511,14 @@ export function TrainingView({
             <div className="carbon-surface rounded-[24px] p-4">
               <div className="flex items-center justify-between">
                 <h4 className="text-sm font-semibold text-white">
-                  Détail séance : {inspectedTitle}
+                  {t.training.workoutDetailPrefix} {inspectedTitle}
                 </h4>
                 <button
                   type="button"
                   onClick={() => setInspectedWorkout(null)}
                   className="text-xs text-slate-400 hover:text-white"
                 >
-                  Fermer
+                  {t.common.close}
                 </button>
               </div>
               <p className="mt-2 whitespace-pre-wrap font-mono text-xs leading-relaxed text-slate-300">
@@ -503,7 +533,7 @@ export function TrainingView({
         <div className="space-y-5">
           <section className="space-y-3">
             <h3 className="text-sm font-semibold text-white">
-              Plans d&apos;entraînement (`queryTrainingPlanLibrary`)
+              {t.training.plansTitle}
             </h3>
 
             {plans.length > 0 ? (
@@ -511,6 +541,12 @@ export function TrainingView({
                 <GlassAccordion variant="tiles" className="w-full">
                   {plans.map((plan) => {
                     const details = planDetailsMap[plan.planId];
+                    const statusLabel =
+                      plan.status === 1
+                        ? t.training.statusInProgress
+                        : plan.status === 2
+                          ? t.training.statusCompleted
+                          : t.training.statusUpcoming;
                     return (
                       <GlassAccordionItem
                         key={plan.planId}
@@ -525,12 +561,15 @@ export function TrainingView({
                                 {plan.name}
                               </div>
                               <div className="text-xs opacity-70">
-                                {plan.sportName || "Endurance"} ·{" "}
-                                {plan.weeks ? `${plan.weeks} semaines` : "Multi-semaines"}
+                                {plan.sportName || t.training.enduranceFallback}{" "}
+                                ·{" "}
+                                {plan.weeks
+                                  ? `${plan.weeks} ${t.training.weeks}`
+                                  : t.training.multiWeek}
                               </div>
                             </div>
                             <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold">
-                              {plan.statusLabel}
+                              {statusLabel}
                             </span>
                           </div>
                         </GlassAccordionTrigger>
@@ -561,7 +600,7 @@ export function TrainingView({
                               </pre>
                             ) : (
                               <span className="opacity-70">
-                                Chargement des phases du plan...
+                                {t.training.loadingPhases}
                               </span>
                             )}
                           </div>
@@ -573,7 +612,7 @@ export function TrainingView({
               </div>
             ) : (
               <div className="carbon-surface rounded-2xl p-6 text-center text-xs text-slate-400">
-                Aucun plan enregistré pour le moment dans votre bibliothèque COROS.
+                {t.training.noPlans}
               </div>
             )}
           </section>
@@ -582,10 +621,10 @@ export function TrainingView({
             <div className="mb-3 flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-semibold text-white">
-                  Bibliothèque de séances (`queryWorkoutLibrary`)
+                  {t.training.libraryTitle}
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Modèles prêts à planifier sur votre montre
+                  {t.training.librarySubtitle}
                 </p>
               </div>
             </div>
@@ -598,7 +637,9 @@ export function TrainingView({
                 >
                   <div>
                     <div className="flex items-center justify-between text-[11px] text-sky-300">
-                      <span>{item.sportName}</span>
+                      <span>
+                        {resolveSportName(item.sportType, item.sportName, locale)}
+                      </span>
                       <span className="uppercase opacity-75">
                         {item.sourceType || "COROS"}
                       </span>
@@ -614,8 +655,16 @@ export function TrainingView({
                   </div>
                   <div className="mt-3 flex items-center justify-between border-t border-white/[0.06] pt-2.5 font-mono text-xs text-slate-300">
                     <span>
-                      {item.durationMinutes ? `${item.durationMinutes} min` : "—"}
-                      {item.distanceKm ? ` · ${item.distanceKm} km` : ""}
+                      {item.durationMinutes
+                        ? `${item.durationMinutes} ${t.common.min}`
+                        : "—"}
+                      {item.distanceKm
+                        ? ` · ${formatDistance(
+                            item.distanceKm,
+                            preferences.unitSystem,
+                            1,
+                          )}`
+                        : ""}
                     </span>
                     <button
                       type="button"
@@ -625,7 +674,7 @@ export function TrainingView({
                       }}
                       className="text-xs font-semibold text-emerald-300 hover:text-emerald-200"
                     >
-                      Planifier →
+                      {t.training.scheduleCta}
                     </button>
                   </div>
                 </div>
@@ -641,22 +690,24 @@ export function TrainingView({
             <div>
               <h3 className="flex items-center gap-2 text-base font-bold text-white">
                 <Compass className="size-4 text-sky-400" />
-                Envoyer un parcours GPX / KML vers COROS
+                {t.training.gpxTitle}
               </h3>
               <p className="mt-1 text-xs text-slate-400">
-                Importe votre tracé dans l&apos;application COROS via `uploadRouteFile` pour le synchroniser ensuite sur votre montre.
+                {t.training.gpxSubtitle}
               </p>
             </div>
 
             <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/20 bg-white/[0.03] px-4 py-8 text-center transition-colors hover:border-sky-400/50 hover:bg-sky-500/5">
               <Upload className="size-6 text-sky-400" />
               <div className="text-sm font-semibold text-white">
-                {routeFileName || "Choisir un fichier .gpx ou .kml"}
+                {routeFileName || t.training.chooseFile}
               </div>
               <div className="text-xs text-slate-400">
                 {routeContent
-                  ? `${Math.round(routeContent.length / 1024)} Ko chargés et prêts`
-                  : "Trace GPS XML (minimum 2 points)"}
+                  ? formatMessage(t.training.loadedKb, {
+                      kb: Math.round(routeContent.length / 1024),
+                    })
+                  : t.training.xmlHint}
               </div>
               <input
                 type="file"
@@ -669,25 +720,25 @@ export function TrainingView({
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <label className="text-sm font-medium text-white">
-                  Nom du parcours
+                  {t.training.routeName}
                 </label>
                 <GlassInput
                   value={routeName}
                   onValueChange={setRouteName}
-                  placeholder="Ex. Boucle Trail Meudon 20 km"
+                  placeholder={t.training.routePlaceholder}
                   size="lg"
                   className="w-full"
                 />
               </div>
 
               <GlassSelect
-                label="Type de navigation"
+                label={t.training.navType}
                 value={routeType}
                 onValueChange={(v) => v && setRouteType(v)}
                 className="w-full"
                 options={[
-                  { value: "2", label: "Course / Trail / Rando" },
-                  { value: "1", label: "Cyclisme / Gravel" },
+                  { value: "2", label: t.training.navRun },
+                  { value: "1", label: t.training.navBike },
                 ]}
               />
             </div>
@@ -695,19 +746,21 @@ export function TrainingView({
             <div className="pt-2">
               <GlassSlideToConfirm
                 size="md"
-                pendingLabel="Envoi vers COROS..."
-                successLabel="Parcours importé !"
-                errorLabel="Connexion COROS requise"
+                pendingLabel={t.training.slidePending}
+                successLabel={t.training.slideSuccess}
+                errorLabel={t.training.slideError}
                 fillClassName="bg-sky-500 text-white"
                 disabled={!routeFileName || !routeContent}
                 onConfirm={handleUploadRoute}
                 onConfirmError={(err) => {
                   toast.error(
-                    err instanceof Error ? err.message : "Erreur d'envoi GPX.",
+                    err instanceof Error
+                      ? err.message
+                      : t.training.toastGpxGenericError,
                   );
                 }}
               >
-                Glisser pour importer sur COROS
+                {t.training.slidePrompt}
               </GlassSlideToConfirm>
             </div>
           </div>

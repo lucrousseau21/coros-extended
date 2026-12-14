@@ -4,8 +4,13 @@ import {
   readCorosSession,
   writeCorosSessionCookies,
 } from "@/lib/coros/session";
+import { getMessages } from "@/lib/i18n/messages";
+import { resolveLocaleFromNextRequest } from "@/lib/i18n/server";
 
 export async function POST(request: NextRequest) {
+  const locale = resolveLocaleFromNextRequest(request);
+  const apiT = getMessages(locale).api;
+
   const body = (await request.json().catch(() => ({}))) as {
     fileName?: string;
     fileContent?: string;
@@ -15,14 +20,14 @@ export async function POST(request: NextRequest) {
 
   if (!body.fileName || !body.fileContent) {
     return NextResponse.json(
-      { error: "Fichier GPX ou KML requis." },
+      { error: apiT.gpxRequired },
       { status: 400 },
     );
   }
 
   if (!/\.(gpx|kml)$/i.test(body.fileName)) {
     return NextResponse.json(
-      { error: "Seuls les fichiers .gpx et .kml sont acceptés." },
+      { error: apiT.gpxExtOnly },
       { status: 400 },
     );
   }
@@ -30,10 +35,7 @@ export async function POST(request: NextRequest) {
   const session = await readCorosSession();
   if (!session) {
     return NextResponse.json(
-      {
-        error:
-          "Mode Démo actif. Connectez votre compte COROS pour envoyer ce parcours directement vers l'application COROS.",
-      },
+      { error: apiT.demoUploadError },
       { status: 401 },
     );
   }

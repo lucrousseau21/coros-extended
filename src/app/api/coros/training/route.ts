@@ -13,16 +13,18 @@ import {
   readCorosSession,
   writeCorosSessionCookies,
 } from "@/lib/coros/session";
+import { resolveLocaleFromNextRequest } from "@/lib/i18n/server";
 
 export async function GET(request: NextRequest) {
+  const locale = resolveLocaleFromNextRequest(request);
   const startDate = request.nextUrl.searchParams.get("startDate") || undefined;
   const endDate = request.nextUrl.searchParams.get("endDate") || undefined;
   const forceRefresh = request.nextUrl.searchParams.get("refresh") === "1";
 
   const session = await readCorosSession();
   if (!session) {
-    const demoDash = buildDemoDashboard();
-    const demoTrain = buildDemoTrainingData();
+    const demoDash = buildDemoDashboard(undefined, locale);
+    const demoTrain = buildDemoTrainingData(locale);
     return NextResponse.json({
       source: "demo",
       schedule: demoDash.schedule,
@@ -51,6 +53,7 @@ export async function GET(request: NextRequest) {
       ? parseTrainingSchedule(
           schedRes.value.rawText,
           schedRes.value.structuredContent,
+          locale,
         )
       : [];
   const plans =
@@ -58,6 +61,7 @@ export async function GET(request: NextRequest) {
       ? parseTrainingPlanLibrary(
           plansRes.value.rawText,
           plansRes.value.structuredContent,
+          locale,
         )
       : [];
   const library =
@@ -65,6 +69,7 @@ export async function GET(request: NextRequest) {
       ? parseWorkoutLibrary(
           libRes.value.rawText,
           libRes.value.structuredContent,
+          locale,
         )
       : [];
 

@@ -42,22 +42,24 @@ import {
 } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { buildDemoActivityDetail } from "@/lib/coros/demo-data";
+import { resolveSportName } from "@/lib/coros/parsers";
 import type {
   ActivityDetailResponse,
   SportActivity,
 } from "@/lib/coros/types";
+import { useI18n } from "@/lib/i18n/context";
+import { formatMessage } from "@/lib/i18n/messages";
+import { usePreferences } from "@/lib/settings/preferences";
+import {
+  formatDistance,
+  formatElevation,
+  formatPaceSeconds,
+} from "@/lib/settings/units";
 
 interface ActivityDetailDialogProps {
   activity: SportActivity | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}
-
-function formatPace(seconds?: number): string {
-  if (!seconds || seconds <= 0) return "—";
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.round(seconds % 60);
-  return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
 function formatDuration(seconds?: number): string {
@@ -76,6 +78,8 @@ export function ActivityDetailDialog({
   open,
   onOpenChange,
 }: ActivityDetailDialogProps) {
+  const { locale, t } = useI18n();
+  const { preferences } = usePreferences();
   const [liveDetail, setLiveDetail] = useState<ActivityDetailResponse | null>(
     null,
   );
@@ -93,9 +97,9 @@ export function ActivityDetailDialog({
   const demoDetail = useMemo(
     () =>
       isDemoActivity && activity
-        ? buildDemoActivityDetail(activity.labelId, activity.sportType)
+        ? buildDemoActivityDetail(activity.labelId, activity.sportType, locale)
         : null,
-    [isDemoActivity, activity],
+    [isDemoActivity, activity, locale],
   );
   const detail = isDemoActivity ? demoDetail : liveDetail;
 
@@ -132,14 +136,14 @@ export function ActivityDetailDialog({
       .catch(() => {
         if (!cancelled) {
           setFailedLabelId(activity.labelId);
-          toast.error("Impossible de charger les détails de la séance.");
+          toast.error(t.activityDialog.toastLoadError);
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [open, activity, isDemoActivity]);
+  }, [open, activity, isDemoActivity, t.activityDialog.toastLoadError]);
 
   async function handleAnalyzeSegment() {
     if (!activity) return;
@@ -149,7 +153,8 @@ export function ActivityDetailDialog({
         activity.startTimestamp ??
         Math.floor(Date.now() / 1000) - activity.durationSeconds;
       const startTimestamp = baseStart + segmentStartMin * 60;
-      const endTimestamp = baseStart + Math.max(segmentStartMin + 1, segmentEndMin) * 60;
+      const endTimestamp =
+        baseStart + Math.max(segmentStartMin + 1, segmentEndMin) * 60;
 
       const res = await fetch(
         `/api/coros/activity/${encodeURIComponent(activity.labelId)}/segment`,
@@ -169,10 +174,13 @@ export function ActivityDetailDialog({
         error?: string;
       };
       setSegmentResult(
-        data.summary || data.rawText || data.error || "Analyse terminée.",
+        data.summary ||
+          data.rawText ||
+          data.error ||
+          t.activityDialog.segmentDone,
       );
     } catch {
-      toast.error("Échec de l'analyse du segment personnalisé.");
+      toast.error(t.activityDialog.toastSegmentError);
     } finally {
       setSegmentLoading(false);
     }
@@ -192,14 +200,14 @@ export function ActivityDetailDialog({
       };
       if (data.files && data.files.length > 0) {
         setFitFiles(data.files);
-        toast.success("Lien .FIT COROS prêt.");
+        toast.success(t.activityDialog.toastFitReady);
       } else {
         toast.info(
-          data.note || data.rawText || "Aucun fichier .FIT disponible pour cette activité.",
+          data.note || data.rawText || t.activityDialog.toastFitEmpty,
         );
       }
     } catch {
-      toast.error("Erreur lors de la récupération du fichier .FIT.");
+      toast.error(t.activityDialog.toastFitError);
     } finally {
       setFitLoading(false);
     }
@@ -207,7 +215,7 @@ export function ActivityDetailDialog({
 
   const chartData =
     detail?.laps.map((lap) => ({
-      lap: `T${lap.lapIndex}`,
+      lap: `${t.activityDialog.lapPrefix}${lap.lapIndex}`,
       hr: lap.avgHr ?? null,
       power: lap.avgPower ?? null,
       speedKmh:
@@ -226,16 +234,18 @@ export function ActivityDetailDialog({
         <div className="flex items-start justify-between gap-3">
           <div>
             <GlassDialogTitle className="text-left">
-              {activity?.title || "Détails de l'activité"}
+              {activity?.title || t.activityDialog.defaultTitle}
             </GlassDialogTitle>
             <GlassDialogDescription className="mt-1.5 text-left">
               {activity
-                ? `${activity.sportName} · ${activity.date} · Effort ${activity.strainContribution.toFixed(1)}`
+                ? `${resolveSportName(activity.sportType, activity.sportName, locale)} · ${activity.date} · ${t.activityDialog.strainPrefix} ${activity.strainContribution.toFixed(1)}`
                 : ""}
             </GlassDialogDescription>
           </div>
           {activity?.inProgress ? (
-            <GlassBadge className="bg-emerald-500 text-white">ACTIF</GlassBadge>
+            <GlassBadge className="bg-emerald-500 text-white">
+              {t.common.active}
+            </GlassBadge>
           ) : null}
         </div>
 
@@ -256,7 +266,7 @@ export function ActivityDetailDialog({
                 <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
                   <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
                     <Timer className="size-3.5 text-sky-400" />
-                    Durée
+                    {t.activityDialog.duration}
                   </div>
                   <div className="mt-1 font-mono text-lg font-bold text-white tabular-nums">
                     {formatDuration(activity?.durationSeconds)}
@@ -265,16 +275,22 @@ export function ActivityDetailDialog({
                 <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
                   <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
                     <Activity className="size-3.5 text-orange-400" />
-                    Distance
+                    {t.activityDialog.distance}
                   </div>
                   <div className="mt-1 font-mono text-lg font-bold text-white tabular-nums">
-                    {activity?.distanceKm ? `${activity.distanceKm.toFixed(2)} km` : "—"}
+                    {activity?.distanceKm
+                      ? formatDistance(
+                          activity.distanceKm,
+                          preferences.unitSystem,
+                          2,
+                        )
+                      : "—"}
                   </div>
                 </div>
                 <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
                   <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
                     <Heart className="size-3.5 text-rose-400" />
-                    FC Moy / Max
+                    {t.activityDialog.avgMaxHr}
                   </div>
                   <div className="mt-1 font-mono text-lg font-bold text-white tabular-nums">
                     {activity?.avgHr ?? "—"}
@@ -287,13 +303,17 @@ export function ActivityDetailDialog({
                 <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
                   <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
                     <Mountain className="size-3.5 text-emerald-400" />
-                    Charge / D+
+                    {t.activityDialog.loadElev}
                   </div>
                   <div className="mt-1 font-mono text-lg font-bold text-white tabular-nums">
                     {activity?.trainingLoad ?? "—"}
                     <span className="text-xs text-slate-400">
                       {" "}
-                      · +{activity?.elevationGain ?? 0} m
+                      · +
+                      {formatElevation(
+                        activity?.elevationGain ?? 0,
+                        preferences.unitSystem,
+                      )}
                     </span>
                   </div>
                 </div>
@@ -302,7 +322,9 @@ export function ActivityDetailDialog({
               {/* Feedback note if logged */}
               {detail?.feedbackNotes ? (
                 <div className="rounded-2xl border border-sky-400/20 bg-sky-500/10 p-3 text-xs text-sky-100">
-                  <span className="font-semibold">Ressenti athlète : </span>
+                  <span className="font-semibold">
+                    {t.activityDialog.athleteFeedback}{" "}
+                  </span>
                   {detail.feedbackNotes}
                 </div>
               ) : null}
@@ -312,10 +334,12 @@ export function ActivityDetailDialog({
                 <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
                   <div className="mb-2 flex items-center justify-between">
                     <span className="text-xs font-semibold text-slate-200">
-                      Fréquence cardiaque & Puissance par tour
+                      {t.activityDialog.lapChartTitle}
                     </span>
                     <span className="text-[11px] text-slate-400">
-                      {chartData.length} tours
+                      {formatMessage(t.activityDialog.lapsCount, {
+                        count: chartData.length,
+                      })}
                     </span>
                   </div>
                   <div className="h-44 w-full">
@@ -363,7 +387,7 @@ export function ActivityDetailDialog({
                           yAxisId="left"
                           type="monotone"
                           dataKey="hr"
-                          name="FC (bpm)"
+                          name={t.activityDialog.hrSeries}
                           stroke="#FB7185"
                           strokeWidth={2.2}
                           dot={{ r: 2.5 }}
@@ -372,7 +396,7 @@ export function ActivityDetailDialog({
                           yAxisId="right"
                           type="monotone"
                           dataKey="power"
-                          name="Puissance (W)"
+                          name={t.activityDialog.powerSeries}
                           stroke="#F97316"
                           strokeWidth={2}
                           dot={false}
@@ -387,18 +411,32 @@ export function ActivityDetailDialog({
               {detail && detail.laps.length > 0 ? (
                 <div className="rounded-2xl border border-white/10 bg-black/25 p-2">
                   <div className="px-2 py-1.5 text-xs font-semibold text-slate-200">
-                    Détail des tours & Dynamique de course
+                    {t.activityDialog.splitsTitle}
                   </div>
                   <Table>
                     <TableHeader>
                       <TableRow className="border-white/10 hover:bg-transparent">
-                        <TableHead className="text-[11px] text-slate-400">Tour</TableHead>
-                        <TableHead className="text-[11px] text-slate-400">Dist.</TableHead>
-                        <TableHead className="text-[11px] text-slate-400">Allure</TableHead>
-                        <TableHead className="text-[11px] text-slate-400">FC</TableHead>
-                        <TableHead className="text-[11px] text-slate-400">Puiss.</TableHead>
-                        <TableHead className="text-[11px] text-slate-400">Cad.</TableHead>
-                        <TableHead className="text-[11px] text-slate-400">T. Sol</TableHead>
+                        <TableHead className="text-[11px] text-slate-400">
+                          {t.activityDialog.colLap}
+                        </TableHead>
+                        <TableHead className="text-[11px] text-slate-400">
+                          {t.activityDialog.colDist}
+                        </TableHead>
+                        <TableHead className="text-[11px] text-slate-400">
+                          {t.activityDialog.colPace}
+                        </TableHead>
+                        <TableHead className="text-[11px] text-slate-400">
+                          {t.activityDialog.colHr}
+                        </TableHead>
+                        <TableHead className="text-[11px] text-slate-400">
+                          {t.activityDialog.colPower}
+                        </TableHead>
+                        <TableHead className="text-[11px] text-slate-400">
+                          {t.activityDialog.colCad}
+                        </TableHead>
+                        <TableHead className="text-[11px] text-slate-400">
+                          {t.activityDialog.colGct}
+                        </TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -410,13 +448,20 @@ export function ActivityDetailDialog({
                           <TableCell className="font-semibold text-white">
                             #{lap.lapIndex}
                           </TableCell>
-                          <TableCell className="text-slate-300">
+                          <TableCell className="whitespace-nowrap text-slate-300">
                             {lap.distanceMeters > 0
-                              ? `${(lap.distanceMeters / 1000).toFixed(2)} km`
+                              ? formatDistance(
+                                  lap.distanceMeters / 1000,
+                                  preferences.unitSystem,
+                                  2,
+                                )
                               : "—"}
                           </TableCell>
-                          <TableCell className="text-sky-300">
-                            {formatPace(lap.avgPaceSeconds)}
+                          <TableCell className="whitespace-nowrap text-sky-300">
+                            {formatPaceSeconds(
+                              lap.avgPaceSeconds,
+                              preferences.unitSystem,
+                            )}
                           </TableCell>
                           <TableCell className="text-rose-300">
                             {lap.avgHr ?? "—"}
@@ -446,11 +491,11 @@ export function ActivityDetailDialog({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
                     <SlidersHorizontal className="size-3.5 text-sky-400" />
-                    Fenêtre personnalisée (MCP `queryCustomActivityLapData`)
+                    {t.activityDialog.customWindowTitle}
                   </div>
                   <div className="flex items-center gap-2 font-mono text-xs text-slate-300">
                     <label className="flex items-center gap-1">
-                      De
+                      {t.activityDialog.from}
                       <input
                         type="number"
                         min={0}
@@ -464,7 +509,7 @@ export function ActivityDetailDialog({
                       m
                     </label>
                     <label className="flex items-center gap-1">
-                      à
+                      {t.activityDialog.to}
                       <input
                         type="number"
                         min={1}
@@ -485,7 +530,9 @@ export function ActivityDetailDialog({
                       disabled={segmentLoading}
                       icon={<Zap />}
                     >
-                      {segmentLoading ? "Analyse..." : "Analyser"}
+                      {segmentLoading
+                        ? t.activityDialog.analyzing
+                        : t.activityDialog.analyze}
                     </GlassButton>
                   </div>
                 </div>
@@ -508,7 +555,7 @@ export function ActivityDetailDialog({
                       className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-4 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
                     >
                       <Download className="size-3.5" />
-                      Télécharger {f.fileName}
+                      {t.activityDialog.downloadPrefix} {f.fileName}
                     </a>
                   ))}
                 </div>
@@ -518,7 +565,7 @@ export function ActivityDetailDialog({
         </div>
 
         <GlassDialogFooter>
-          <GlassDialogClose>Fermer</GlassDialogClose>
+          <GlassDialogClose>{t.common.close}</GlassDialogClose>
           <button
             type="button"
             data-glass-pick=""
@@ -527,7 +574,9 @@ export function ActivityDetailDialog({
             className="inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0091ff] px-5 text-[15px] font-semibold whitespace-nowrap text-white outline-none transition-[background-color,scale] duration-150 select-none hover:brightness-110 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Download className="size-4 shrink-0" />
-            {fitLoading ? "Préparation..." : "Fichier .FIT"}
+            {fitLoading
+              ? t.activityDialog.preparingFit
+              : t.activityDialog.fitFileBtn}
           </button>
         </GlassDialogFooter>
       </GlassDialogContent>

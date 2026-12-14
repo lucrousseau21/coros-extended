@@ -4,24 +4,26 @@ import {
   readCorosSession,
   writeCorosSessionCookies,
 } from "@/lib/coros/session";
+import { getMessages } from "@/lib/i18n/messages";
+import { resolveLocaleFromNextRequest } from "@/lib/i18n/server";
 
 export async function POST(request: NextRequest) {
+  const locale = resolveLocaleFromNextRequest(request);
+  const apiT = getMessages(locale).api;
+
   const body = (await request.json().catch(() => ({}))) as {
     tool?: string;
     arguments?: Record<string, unknown>;
   };
 
   if (!body.tool || typeof body.tool !== "string") {
-    return NextResponse.json({ error: "Nom d'outil requis." }, { status: 400 });
+    return NextResponse.json({ error: apiT.toolNameRequired }, { status: 400 });
   }
 
   const session = await readCorosSession();
   if (!session) {
     return NextResponse.json(
-      {
-        error:
-          "Connectez d'abord votre compte COROS pour exécuter un appel MCP en direct.",
-      },
+      { error: apiT.mcpAuthRequired },
       { status: 401 },
     );
   }
@@ -39,8 +41,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : "Erreur lors de l'appel MCP.",
+        error: error instanceof Error ? error.message : apiT.mcpCallFailed,
       },
       { status: 500 },
     );

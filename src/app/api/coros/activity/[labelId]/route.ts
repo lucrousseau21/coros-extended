@@ -11,11 +11,13 @@ import {
   getArchivedActivityDetail,
   upsertActivityDetail,
 } from "@/lib/db/owner-archive";
+import { resolveLocaleFromNextRequest } from "@/lib/i18n/server";
 
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ labelId: string }> },
 ) {
+  const locale = resolveLocaleFromNextRequest(request);
   const { labelId } = await context.params;
   const sportType = Number.parseInt(
     request.nextUrl.searchParams.get("sportType") || "100",
@@ -26,7 +28,9 @@ export async function GET(
   const session = forceDemo ? null : await readCorosSession();
 
   if (!session || labelId.startsWith("demo-")) {
-    return NextResponse.json(buildDemoActivityDetail(labelId, sportType));
+    return NextResponse.json(
+      buildDemoActivityDetail(labelId, sportType, locale),
+    );
   }
 
   const client = new CorosMcpClient(session);

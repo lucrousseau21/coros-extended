@@ -29,10 +29,15 @@ import {
   BiometricRings,
   type FocusRingKey,
 } from "@/components/biometric-rings";
+import { resolveSportName } from "@/lib/coros/parsers";
 import type {
   DashboardPayload,
   SportActivity,
 } from "@/lib/coros/types";
+import { useI18n } from "@/lib/i18n/context";
+import { formatMessage } from "@/lib/i18n/messages";
+import { usePreferences } from "@/lib/settings/preferences";
+import { formatDistance } from "@/lib/settings/units";
 
 interface TodayViewProps {
   data: DashboardPayload;
@@ -40,10 +45,10 @@ interface TodayViewProps {
   onSelectActivity: (activity: SportActivity) => void;
 }
 
-function formatDuration(seconds: number): string {
+function formatDuration(seconds: number, minUnit: string): string {
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
-  return h > 0 ? `${h}h${String(m).padStart(2, "0")}` : `${m} min`;
+  return h > 0 ? `${h}h${String(m).padStart(2, "0")}` : `${m} ${minUnit}`;
 }
 
 export function TodayView({
@@ -51,6 +56,8 @@ export function TodayView({
   onNavigateTab,
   onSelectActivity,
 }: TodayViewProps) {
+  const { locale, intlLocale, t } = useI18n();
+  const { preferences } = usePreferences();
   const [focusRing, setFocusRing] = useState<FocusRingKey>("recovery");
   const { hero } = data;
 
@@ -69,7 +76,7 @@ export function TodayView({
   const displayActivities =
     todayActivities.length > 0 ? todayActivities : data.activities.slice(0, 2);
 
-  const stepsGoal = 10000;
+  const stepsGoal = preferences.stepsGoal;
   const stepsPct = hero.steps
     ? Math.min(100, Math.round((hero.steps / stepsGoal) * 100))
     : 0;
@@ -83,8 +90,8 @@ export function TodayView({
 
   return (
     <div className="space-y-5">
-      {/* Hero 3-Ring Cluster: Sommeil, Récupération, Effort */}
-      <section aria-label="Anneaux biométriques principaux">
+      {/* Hero 3-Ring Cluster: Sleep, Recovery, Strain */}
+      <section aria-label={t.rings.sectionAria}>
         <BiometricRings
           hero={hero}
           selectedRing={focusRing}
@@ -102,7 +109,7 @@ export function TodayView({
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-emerald-300 uppercase">
               <Sparkles className="size-3.5" />
-              <span>Briefing du jour</span>
+              <span>{t.today.dailyBriefing}</span>
             </div>
             <h2 className="text-lg font-bold tracking-tight text-white">
               {hero.coachTitle}
@@ -114,30 +121,30 @@ export function TodayView({
 
           <div className="flex flex-col items-end gap-1.5 text-right">
             <span className="text-[11px] font-medium text-slate-400 uppercase">
-              Effort cible
+              {t.today.targetStrain}
             </span>
             <span className="font-mono text-xl font-bold text-orange-300 tabular-nums">
               {hero.optimalStrainMin.toFixed(1)}–{hero.optimalStrainMax.toFixed(1)}
             </span>
             <span className="text-xs text-slate-400">
-              COROS Récup. {hero.corosNativeRecoveryPct}%
+              {t.today.corosRecov} {hero.corosNativeRecoveryPct}%
               {hero.hoursToFullRecovery > 0
-                ? ` · 100% dans ${hero.hoursToFullRecovery}h`
-                : " · Complète"}
+                ? ` · ${formatMessage(t.today.fullInHours, { hours: hero.hoursToFullRecovery })}`
+                : ` · ${t.today.fullComplete}`}
             </span>
           </div>
         </div>
       </GlassCard>
 
-      {/* Moniteur Santé (Bevel 5-vital matrix) */}
+      {/* Health Monitor (5-vital matrix) */}
       <section className="carbon-surface rounded-[26px] p-4 sm:p-5">
         <div className="mb-3.5 flex items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-white">
-              Moniteur Santé & Vitals
+              {t.today.healthMonitorTitle}
             </h3>
             <p className="text-xs text-slate-400">
-              Signaux physiologiques nocturnes et bilan bien-être COROS
+              {t.today.healthMonitorSubtitle}
             </p>
           </div>
           <GlassButton
@@ -147,7 +154,7 @@ export function TodayView({
             onClick={() => onNavigateTab("biology", "stress")}
             icon={<ArrowUpRight />}
           >
-            Détails
+            {t.common.details}
           </GlassButton>
         </div>
 
@@ -158,18 +165,19 @@ export function TodayView({
             className="carbon-subsurface flex flex-col justify-between rounded-2xl p-3 text-left transition-colors hover:bg-white/[0.06]"
           >
             <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
-              <span>VFC Nocturne</span>
+              <span>{t.today.sleepHrv}</span>
               <span className="size-2 rounded-full bg-emerald-400" />
             </div>
             <div className="mt-2 font-mono text-xl font-bold text-white tabular-nums">
-              {hero.hrvMs || "—"} <span className="text-xs font-normal text-slate-400">ms</span>
+              {hero.hrvMs || "—"}{" "}
+              <span className="text-xs font-normal text-slate-400">ms</span>
             </div>
             <div className="mt-1 text-[11px] text-emerald-300 tabular-nums">
               {hero.hrvDeltaPct !== undefined
-                ? `${hero.hrvDeltaPct >= 0 ? "+" : ""}${hero.hrvDeltaPct}% vs base`
+                ? `${hero.hrvDeltaPct >= 0 ? "+" : ""}${hero.hrvDeltaPct}% ${t.today.vsBaseline}`
                 : hero.hrvBaselineMin
-                  ? `Base ${hero.hrvBaselineMin}–${hero.hrvBaselineMax}`
-                  : "Sommeil"}
+                  ? `${t.today.baseline} ${hero.hrvBaselineMin}–${hero.hrvBaselineMax}`
+                  : t.today.overnight}
             </div>
           </button>
 
@@ -179,16 +187,17 @@ export function TodayView({
             className="carbon-subsurface flex flex-col justify-between rounded-2xl p-3 text-left transition-colors hover:bg-white/[0.06]"
           >
             <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
-              <span>FC Repos</span>
+              <span>{t.today.restingHr}</span>
               <HeartPulse className="size-3.5 text-rose-400" />
             </div>
             <div className="mt-2 font-mono text-xl font-bold text-white tabular-nums">
-              {hero.restingHr || "—"} <span className="text-xs font-normal text-slate-400">bpm</span>
+              {hero.restingHr || "—"}{" "}
+              <span className="text-xs font-normal text-slate-400">bpm</span>
             </div>
             <div className="mt-1 text-[11px] text-slate-400 tabular-nums">
               {hero.restingHrDelta !== undefined
-                ? `${hero.restingHrDelta > 0 ? "+" : ""}${hero.restingHrDelta} bpm vs moy.`
-                : "Repos matinal"}
+                ? `${hero.restingHrDelta > 0 ? "+" : ""}${hero.restingHrDelta} bpm ${t.today.vsAvg}`
+                : t.today.morningRest}
             </div>
           </button>
 
@@ -198,14 +207,16 @@ export function TodayView({
             className="carbon-subsurface flex flex-col justify-between rounded-2xl p-3 text-left transition-colors hover:bg-white/[0.06]"
           >
             <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
-              <span>Respiration</span>
+              <span>{t.today.respiration}</span>
               <Wind className="size-3.5 text-sky-400" />
             </div>
             <div className="mt-2 font-mono text-xl font-bold text-white tabular-nums">
               {hero.respirationRate ?? "—"}{" "}
               <span className="text-xs font-normal text-slate-400">rpm</span>
             </div>
-            <div className="mt-1 text-[11px] text-sky-300">Normale</div>
+            <div className="mt-1 text-[11px] text-sky-300">
+              {t.today.normal}
+            </div>
           </button>
 
           <button
@@ -214,14 +225,16 @@ export function TodayView({
             className="carbon-subsurface flex flex-col justify-between rounded-2xl p-3 text-left transition-colors hover:bg-white/[0.06]"
           >
             <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
-              <span>SpO2</span>
+              <span>{t.today.spo2}</span>
               <Thermometer className="size-3.5 text-teal-400" />
             </div>
             <div className="mt-2 font-mono text-xl font-bold text-white tabular-nums">
               {hero.spo2 ?? "—"}
               <span className="text-xs font-normal text-slate-400">%</span>
             </div>
-            <div className="mt-1 text-[11px] text-teal-300">Oxygénation</div>
+            <div className="mt-1 text-[11px] text-teal-300">
+              {t.today.oxygenation}
+            </div>
           </button>
 
           <button
@@ -230,7 +243,7 @@ export function TodayView({
             className="carbon-subsurface col-span-2 flex flex-col justify-between rounded-2xl p-3 text-left transition-colors hover:bg-white/[0.06] sm:col-span-1"
           >
             <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
-              <span>Stress</span>
+              <span>{t.today.stress}</span>
               <Zap className="size-3.5 text-amber-400" />
             </div>
             <div className="mt-2 font-mono text-xl font-bold text-white tabular-nums">
@@ -239,10 +252,10 @@ export function TodayView({
             </div>
             <div className="mt-1 text-[11px] text-amber-300">
               {hero.avgStress !== undefined && hero.avgStress <= 30
-                ? "Calme"
+                ? t.today.calm
                 : hero.avgStress !== undefined && hero.avgStress <= 55
-                  ? "Modéré"
-                  : "Soutenu"}
+                  ? t.today.moderate
+                  : t.today.elevated}
             </div>
           </button>
         </div>
@@ -251,20 +264,20 @@ export function TodayView({
       {/* 2-Column Split: Daily Activity & Stress Timeline + Sleep Phases Summary */}
       <div className="grid gap-4 lg:grid-cols-2">
         {/* Stress & Daily Steps/Calories */}
-        <section className="carbon-surface flex flex-col justify-between rounded-[26px] p-4 sm:p-5">
+        <section className="carbon-surface flex min-w-0 flex-col justify-between rounded-[26px] p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-white">
-                Activité & Charge nerveuse
+                {t.today.activityTitle}
               </h3>
               <p className="text-xs text-slate-400">
-                Pas quotidiens, dépense et courbe de stress COROS
+                {t.today.activitySubtitle}
               </p>
             </div>
             <div className="flex items-center gap-3 font-mono text-xs text-slate-300 tabular-nums">
               <span className="flex items-center gap-1">
                 <Footprints className="size-3.5 text-sky-400" />
-                {hero.steps?.toLocaleString("fr-FR") ?? "—"}
+                {hero.steps?.toLocaleString(intlLocale) ?? "—"}
               </span>
               <span>{hero.calories ? `${hero.calories} kcal` : "—"}</span>
             </div>
@@ -272,7 +285,11 @@ export function TodayView({
 
           <div className="mt-3 space-y-1.5">
             <div className="flex justify-between text-[11px] text-slate-400">
-              <span>Objectif pas ({stepsGoal.toLocaleString("fr-FR")})</span>
+              <span>
+                {formatMessage(t.today.stepsGoal, {
+                  goal: stepsGoal.toLocaleString(intlLocale),
+                })}
+              </span>
               <span className="font-mono text-slate-200">{stepsPct}%</span>
             </div>
             <Progress value={stepsPct} className="h-1.5 bg-white/10" />
@@ -295,7 +312,7 @@ export function TodayView({
                       borderRadius: "12px",
                       fontSize: "12px",
                     }}
-                    formatter={(val) => [`${val ?? 0} / 100`, "Stress"]}
+                    formatter={(val) => [`${val ?? 0} / 100`, t.today.stress]}
                   />
                   <Area
                     type="monotone"
@@ -308,24 +325,27 @@ export function TodayView({
               </ResponsiveContainer>
             ) : (
               <div className="flex h-full items-center justify-center rounded-2xl border border-dashed border-white/10 text-xs text-slate-500">
-                Aucune série intra-journalière disponible pour cette date
+                {t.today.noIntradaySeries}
               </div>
             )}
           </div>
         </section>
 
         {/* Sleep Stages Quick Card */}
-        <section className="carbon-surface flex flex-col justify-between rounded-[26px] p-4 sm:p-5">
+        <section className="carbon-surface flex min-w-0 flex-col justify-between rounded-[26px] p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
                 <Moon className="size-4 text-sky-400" />
-                Architecture du sommeil
+                {t.today.sleepCardTitle}
               </h3>
               <p className="text-xs text-slate-400">
                 {latestSleep?.windowStart && latestSleep?.windowEnd
-                  ? `Fenêtre ${latestSleep.windowStart} → ${latestSleep.windowEnd}`
-                  : "Dernière nuit enregistrée"}
+                  ? formatMessage(t.today.sleepWindow, {
+                      start: latestSleep.windowStart,
+                      end: latestSleep.windowEnd,
+                    })
+                  : t.today.latestNight}
               </p>
             </div>
             <GlassButton
@@ -334,7 +354,7 @@ export function TodayView({
               className="bg-white/10 text-slate-100"
               onClick={() => onNavigateTab("biology", "sleep")}
             >
-              Historique
+              {t.common.history}
             </GlassButton>
           </div>
 
@@ -345,17 +365,17 @@ export function TodayView({
                 <div
                   style={{ width: `${latestSleep.deepPct || 22}%` }}
                   className="bg-sky-600 transition-all"
-                  title={`Profond ${latestSleep.deepPct}%`}
+                  title={`${t.today.deep} ${latestSleep.deepPct}%`}
                 />
                 <div
                   style={{ width: `${latestSleep.remPct || 25}%` }}
                   className="bg-teal-400 transition-all"
-                  title={`REM ${latestSleep.remPct}%`}
+                  title={`${t.today.rem} ${latestSleep.remPct}%`}
                 />
                 <div
                   style={{ width: `${latestSleep.lightPct || 48}%` }}
                   className="bg-sky-300/80 transition-all"
-                  title={`Léger ${latestSleep.lightPct}%`}
+                  title={`${t.today.light} ${latestSleep.lightPct}%`}
                 />
                 <div
                   style={{
@@ -368,7 +388,7 @@ export function TodayView({
                     )}%`,
                   }}
                   className="bg-orange-400/85 transition-all"
-                  title={`Éveil ${latestSleep.awakeMinutes} min`}
+                  title={`${t.today.awake} ${latestSleep.awakeMinutes} ${t.common.min}`}
                 />
               </div>
 
@@ -376,7 +396,7 @@ export function TodayView({
                 <div className="carbon-subsurface rounded-xl p-2.5">
                   <div className="flex items-center gap-1.5 text-slate-400">
                     <span className="size-2 shrink-0 rounded-full bg-sky-600" />
-                    Profond
+                    {t.today.deep}
                   </div>
                   <div className="mt-1 font-mono font-bold text-white tabular-nums">
                     {latestSleep.deepPct}%
@@ -385,7 +405,7 @@ export function TodayView({
                 <div className="carbon-subsurface rounded-xl p-2.5">
                   <div className="flex items-center gap-1.5 text-slate-400">
                     <span className="size-2 shrink-0 rounded-full bg-teal-400" />
-                    REM
+                    {t.today.rem}
                   </div>
                   <div className="mt-1 font-mono font-bold text-white tabular-nums">
                     {latestSleep.remPct}%
@@ -394,7 +414,7 @@ export function TodayView({
                 <div className="carbon-subsurface rounded-xl p-2.5">
                   <div className="flex items-center gap-1.5 text-slate-400">
                     <span className="size-2 shrink-0 rounded-full bg-sky-300" />
-                    Léger
+                    {t.today.light}
                   </div>
                   <div className="mt-1 font-mono font-bold text-white tabular-nums">
                     {latestSleep.lightPct}%
@@ -403,7 +423,7 @@ export function TodayView({
                 <div className="carbon-subsurface rounded-xl p-2.5">
                   <div className="flex items-center gap-1.5 text-slate-400">
                     <span className="size-2 shrink-0 rounded-full bg-orange-400" />
-                    Éveil
+                    {t.today.awake}
                   </div>
                   <div className="mt-1 font-mono font-bold text-white tabular-nums">
                     {latestSleep.awakeMinutes}m
@@ -412,20 +432,18 @@ export function TodayView({
               </div>
             </div>
           ) : (
-            <p className="mt-4 text-xs text-slate-400">
-              Synchronisez votre montre COROS pour afficher les phases de sommeil.
-            </p>
+            <p className="mt-4 text-xs text-slate-400">{t.today.syncPrompt}</p>
           )}
         </section>
       </div>
 
       {/* Today's Activities & Planned Sessions */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <section className="carbon-surface rounded-[26px] p-4 sm:p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
-              <Activity className="size-4 text-orange-400" />
-              Séances récentes
+        <section className="carbon-surface min-w-0 rounded-[26px] p-4 sm:p-5">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h3 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-white">
+              <Activity className="size-4 shrink-0 text-orange-400" />
+              <span className="truncate">{t.today.recentWorkouts}</span>
             </h3>
             <GlassButton
               size="sm"
@@ -433,7 +451,7 @@ export function TodayView({
               className="bg-white/10 text-slate-100"
               onClick={() => onNavigateTab("strain", "activities")}
             >
-              Tout voir
+              {t.common.viewAll}
             </GlassButton>
           </div>
 
@@ -443,7 +461,7 @@ export function TodayView({
                 key={act.labelId}
                 type="button"
                 onClick={() => onSelectActivity(act)}
-                className="carbon-subsurface flex w-full items-center justify-between gap-3 rounded-2xl p-3 text-left transition-colors hover:bg-white/[0.06]"
+                className="carbon-subsurface flex w-full min-w-0 items-center justify-between gap-3 rounded-2xl p-3 text-left transition-colors hover:bg-white/[0.06]"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
@@ -452,30 +470,36 @@ export function TodayView({
                     </span>
                     {act.inProgress ? (
                       <GlassBadge className="bg-emerald-500 text-white">
-                        ACTIF
+                        {t.common.active}
                       </GlassBadge>
                     ) : null}
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-xs text-slate-400 tabular-nums">
-                    <span>{act.sportName}</span>
+                    <span>{resolveSportName(act.sportType, act.sportName, locale)}</span>
                     <span>·</span>
                     <span>{act.date}</span>
                     <span>·</span>
-                    <span>{formatDuration(act.durationSeconds)}</span>
+                    <span>{formatDuration(act.durationSeconds, t.common.min)}</span>
                     {act.distanceKm > 0 ? (
                       <>
                         <span>·</span>
-                        <span>{act.distanceKm.toFixed(1)} km</span>
+                        <span>
+                          {formatDistance(
+                            act.distanceKm,
+                            preferences.unitSystem,
+                            1,
+                          )}
+                        </span>
                       </>
                     ) : null}
                   </div>
                 </div>
-                <div className="text-right">
+                <div className="shrink-0 text-right">
                   <div className="font-mono text-base font-bold text-orange-300 tabular-nums">
                     {act.strainContribution.toFixed(1)}
                   </div>
                   <div className="text-[10px] tracking-wider text-slate-400 uppercase">
-                    Effort
+                    {t.today.strainLabel}
                   </div>
                 </div>
               </button>
@@ -483,11 +507,11 @@ export function TodayView({
           </div>
         </section>
 
-        <section className="carbon-surface rounded-[26px] p-4 sm:p-5">
+        <section className="carbon-surface min-w-0 rounded-[26px] p-4 sm:p-5">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
               <CalendarClock className="size-4 text-emerald-400" />
-              Programme du calendrier
+              {t.today.scheduleTitle}
             </h3>
             <GlassButton
               size="sm"
@@ -495,7 +519,7 @@ export function TodayView({
               className="bg-white/10 text-slate-100"
               onClick={() => onNavigateTab("training", "calendar")}
             >
-              Calendrier
+              {t.today.calendarBtn}
             </GlassButton>
           </div>
 
@@ -517,13 +541,21 @@ export function TodayView({
                           : "bg-sky-500/20 text-sky-300"
                       }`}
                     >
-                      {item.completed ? "Terminé" : "Prévu"}
+                      {item.completed ? t.today.completed : t.today.planned}
                     </span>
                   </div>
                   <div className="mt-1 font-mono text-xs text-slate-400 tabular-nums">
-                    {item.sportName}
-                    {item.durationMinutes ? ` · ${item.durationMinutes} min` : ""}
-                    {item.distanceKm ? ` · ${item.distanceKm} km` : ""}
+                    {resolveSportName(item.sportType, item.sportName, locale)}
+                    {item.durationMinutes
+                      ? ` · ${item.durationMinutes} ${t.common.min}`
+                      : ""}
+                    {item.distanceKm
+                      ? ` · ${formatDistance(
+                          item.distanceKm,
+                          preferences.unitSystem,
+                          1,
+                        )}`
+                      : ""}
                   </div>
                   {item.description ? (
                     <p className="mt-1.5 text-xs text-slate-300">
@@ -535,7 +567,7 @@ export function TodayView({
             </div>
           ) : (
             <div className="flex h-32 items-center justify-center rounded-2xl border border-dashed border-white/10 text-xs text-slate-400">
-              Journée sans séance planifiée sur COROS
+              {t.today.noSchedule}
             </div>
           )}
         </section>

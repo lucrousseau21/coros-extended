@@ -5,25 +5,28 @@ import {
   readCorosSession,
   writeCorosSessionCookies,
 } from "@/lib/coros/session";
+import { getMessages } from "@/lib/i18n/messages";
+import { resolveLocaleFromNextRequest } from "@/lib/i18n/server";
 
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ workoutId: string }> },
 ) {
+  const locale = resolveLocaleFromNextRequest(request);
+  const apiT = getMessages(locale).api;
+
   const { workoutId } = await context.params;
   const date = request.nextUrl.searchParams.get("date");
   const idInPlan = request.nextUrl.searchParams.get("idInPlan");
 
   const session = await readCorosSession();
   if (!session || workoutId.startsWith("wo-") || workoutId.startsWith("sched-")) {
-    const demo = buildDemoTrainingData();
+    const demo = buildDemoTrainingData(locale);
     const match = demo.library.find((w) => w.workoutId === workoutId);
     return NextResponse.json({
       workoutId,
-      name: match?.name || "Séance structurée",
-      rawText:
-        match?.description ||
-        "Échauffement 15 min Z2 · Bloc principal structuré · Retour au calme 10 min Z1.",
+      name: match?.name || apiT.fallbackWorkoutName,
+      rawText: match?.description || apiT.fallbackWorkoutDesc,
       editable: true,
     });
   }

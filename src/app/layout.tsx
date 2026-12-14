@@ -17,9 +17,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "COROS Extended — Sommeil, Récupération & Effort",
+  title: "COROS Extended — Sleep, Recovery & Strain",
   description:
-    "Expérience Whoop & Bevel en Liquid Glass connectée au MCP officiel COROS : Sommeil, Récupération, Effort, VFC, Charge d'entraînement, Plans et GPX.",
+    "Whoop & Bevel Liquid Glass experience connected to the official COROS MCP: Sleep, Recovery, Strain, HRV, Training Load, Plans & GPX.",
   applicationName: "COROS Extended",
   appleWebApp: {
     capable: true,
@@ -52,7 +52,8 @@ export default function RootLayout({
 }>) {
   return (
     <html
-      lang="fr"
+      lang="en"
+      suppressHydrationWarning
       className={`dark ${plusJakarta.variable} ${jetbrainsMono.variable} h-full`}
     >
       <body className="min-h-dvh flex flex-col bg-[#080A0E] text-[#F1F5F9]">

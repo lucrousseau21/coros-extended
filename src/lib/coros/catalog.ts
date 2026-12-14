@@ -1,3 +1,4 @@
+import type { Locale } from "@/lib/i18n/locale";
 import type { McpToolInfo } from "./types";
 
 export const OFFICIAL_CATALOG_FALLBACK: McpToolInfo[] = [
@@ -36,3 +37,46 @@ export const OFFICIAL_CATALOG_FALLBACK: McpToolInfo[] = [
   { name: "queryUserInfo", description: "Profil athlète (taille, poids, date de naissance, genre)." },
   { name: "queryDevices", description: "Montres et capteurs COROS associés au compte." },
 ];
+
+export const OFFICIAL_CATALOG_FALLBACK_EN: McpToolInfo[] = [
+  { name: "querySportRecords", description: "Search activities by date, sport, distance, duration, pace, and title/location." },
+  { name: "getActivityDetail", description: "Inspect detailed metrics for an activity (including in-progress workouts)." },
+  { name: "queryActivityLapData", description: "Retrieve all laps/splits, power, running dynamics, and elevation." },
+  { name: "queryCustomActivityLapData", description: "Analyze a custom time window inside an activity." },
+  { name: "downloadActivityFitFiles", description: "Download full .FIT files (GPS & second-by-second data)." },
+  { name: "queryActivityFitFileDownloadUrls", description: "Get direct .FIT download URLs (50/24h quota)." },
+  { name: "queryDailyHealthData", description: "Daily summary: steps, calories, exercise minutes, sleep, HR, stress." },
+  { name: "querySleepOverview", description: "Sleep score, main sleep, naps, and Deep/Light/REM/Awake stages." },
+  { name: "querySleepHrv", description: "Overnight HRV, personal normal range, assessment, and time series." },
+  { name: "queryAvgHeartRate", description: "Daily average heart rate." },
+  { name: "queryRestingHeartRate", description: "Recent resting heart rate trend." },
+  { name: "queryStressLevel", description: "Daily stress level trend." },
+  { name: "queryHealthCheckTimeSeries", description: "Latest complete wellness check (HR, HRV, Stress, Respiration, SpO2)." },
+  { name: "queryStressTimeSeries", description: "Intraday stress level progression." },
+  { name: "queryRecoveryStatus", description: "Current recovery level (%) and hours remaining to 100%." },
+  { name: "queryMenstruationCycles", description: "Menstrual cycle status, phase, estimated next date, and notes." },
+  { name: "queryFitnessAssessmentOverview", description: "VO2max, running level, threshold pace/HR, power, race predictions." },
+  { name: "queryTrainingLoadAssessment", description: "Weekly load, Base Fitness, Load Impact, and intensity trend." },
+  { name: "queryTrainingSchedule", description: "Scheduled workouts for today, this week, or a date range." },
+  { name: "queryTrainingPlanLibrary", description: "List training plans (in progress, upcoming, completed)." },
+  { name: "queryTrainingPlanDetails", description: "Full phases and workouts of a plan across a 28-day window." },
+  { name: "createTrainingPlan", description: "Create a multi-week training plan (4 to 16 weeks) on COROS." },
+  { name: "updateTrainingPlan", description: "Adjust workouts or phases of an active plan." },
+  { name: "queryWorkoutLibrary", description: "List saved workouts in the COROS workout library." },
+  { name: "queryWorkoutDetails", description: "Read the detailed structure of a library workout." },
+  { name: "createSingleWorkout", description: "Save a new structured workout to the library." },
+  { name: "updateWorkoutDetails", description: "Update an existing workout in the library." },
+  { name: "scheduleWorkout", description: "Schedule a library workout onto a calendar date." },
+  { name: "createScheduledWorkout", description: "Create a standalone workout directly on the calendar." },
+  { name: "queryScheduledWorkoutDetails", description: "Read details of a scheduled calendar workout." },
+  { name: "updateScheduledWorkout", description: "Update a standalone scheduled workout." },
+  { name: "uploadRouteFile", description: "Upload a .GPX or .KML route file to the COROS app." },
+  { name: "queryUserInfo", description: "Athlete profile (height, weight, birthday, gender)." },
+  { name: "queryDevices", description: "COROS watches and sensors linked to the account." },
+];
+
+export function getOfficialCatalogFallback(locale: Locale = "fr"): McpToolInfo[] {
+  return locale === "en"
+    ? OFFICIAL_CATALOG_FALLBACK_EN
+    : OFFICIAL_CATALOG_FALLBACK;
+}

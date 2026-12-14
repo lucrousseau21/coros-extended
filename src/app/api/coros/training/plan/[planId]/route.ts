@@ -6,22 +6,27 @@ import {
   readCorosSession,
   writeCorosSessionCookies,
 } from "@/lib/coros/session";
+import { getMessages } from "@/lib/i18n/messages";
+import { resolveLocaleFromNextRequest } from "@/lib/i18n/server";
 
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ planId: string }> },
 ) {
+  const locale = resolveLocaleFromNextRequest(request);
+  const apiT = getMessages(locale).api;
+
   const { planId } = await context.params;
   const startDay = request.nextUrl.searchParams.get("startDay") || undefined;
   const endDay = request.nextUrl.searchParams.get("endDay") || undefined;
 
   const session = await readCorosSession();
   if (!session || planId.startsWith("plan-")) {
-    const demo = buildDemoTrainingData();
+    const demo = buildDemoTrainingData(locale);
     return NextResponse.json(
       demo.planDetails[planId] ?? {
         planId,
-        name: "Plan d'entraînement",
+        name: apiT.fallbackPlanName,
         phases: [],
         workouts: [],
       },
@@ -38,6 +43,7 @@ export async function GET(
     planId,
     outcome.rawText,
     outcome.structuredContent,
+    locale,
   );
 
   const response = NextResponse.json(details);
