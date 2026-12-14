@@ -13,30 +13,44 @@ import {
   getIntlLocale,
   LOCALE_COOKIE_NAME,
   type Locale,
+  type LocalePreference,
 } from "./locale";
 import { getMessages, type Messages } from "./messages";
 
 interface I18nContextValue {
   locale: Locale;
+  detectedLocale: Locale;
+  localePreference: LocalePreference;
   intlLocale: "fr-FR" | "en-US";
   t: Messages;
   setLocale: (next: Locale) => void;
+  setLocalePreference: (next: LocalePreference) => void;
 }
 
 const I18nContext = createContext<I18nContextValue>({
   locale: "en",
+  detectedLocale: "en",
+  localePreference: "auto",
   intlLocale: "en-US",
   t: getMessages("en"),
   setLocale: () => {},
+  setLocalePreference: () => {},
 });
 
 export function I18nProvider({
   initialLocale,
+  detectedLocale,
+  initialPreference = "auto",
   children,
 }: {
   initialLocale: Locale;
+  detectedLocale?: Locale;
+  initialPreference?: LocalePreference;
   children: ReactNode;
 }) {
+  const fallbackDetected = detectedLocale ?? initialLocale;
+  const [localePreference, setLocalePreferenceState] =
+    useState<LocalePreference>(initialPreference);
   const [locale, setLocaleState] = useState<Locale>(initialLocale);
   const t = useMemo(() => getMessages(locale), [locale]);
   const intlLocale = useMemo(() => getIntlLocale(locale), [locale]);
@@ -50,19 +64,46 @@ export function I18nProvider({
     }
   }, [locale, t]);
 
-  const setLocale = useCallback((next: Locale) => {
-    setLocaleState(next);
-    document.cookie = `${LOCALE_COOKIE_NAME}=${next}; path=/; max-age=31536000; samesite=lax`;
-  }, []);
+  const setLocalePreference = useCallback(
+    (next: LocalePreference) => {
+      setLocalePreferenceState(next);
+      if (next === "auto") {
+        document.cookie = `${LOCALE_COOKIE_NAME}=; path=/; max-age=0; samesite=lax`;
+        setLocaleState(fallbackDetected);
+      } else {
+        document.cookie = `${LOCALE_COOKIE_NAME}=${next}; path=/; max-age=31536000; samesite=lax`;
+        setLocaleState(next);
+      }
+    },
+    [fallbackDetected],
+  );
+
+  const setLocale = useCallback(
+    (next: Locale) => {
+      setLocalePreference(next);
+    },
+    [setLocalePreference],
+  );
 
   const value = useMemo(
     () => ({
       locale,
+      detectedLocale: fallbackDetected,
+      localePreference,
       intlLocale,
       t,
       setLocale,
+      setLocalePreference,
     }),
-    [locale, intlLocale, t, setLocale],
+    [
+      locale,
+      fallbackDetected,
+      localePreference,
+      intlLocale,
+      t,
+      setLocale,
+      setLocalePreference,
+    ],
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

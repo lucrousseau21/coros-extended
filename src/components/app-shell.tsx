@@ -1,20 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Activity,
   Calendar,
   ChevronLeft,
   ChevronRight,
-  Globe,
   HeartPulse,
   Link2,
   RefreshCw,
+  Settings,
   Sun,
 } from "lucide-react";
 import {
   GlassActionButton,
+  GlassButton,
   GlassButtonGroup,
   GlassButtonGroupItem,
   GlassTabs,
@@ -33,6 +34,7 @@ import { ActivityDetailDialog } from "@/components/activity-detail-dialog";
 import { AmbientAura } from "@/components/ambient-aura";
 import { BiologyView } from "@/components/views/biology-view";
 import { ConnectView } from "@/components/views/connect-view";
+import { SettingsView } from "@/components/views/settings-view";
 import { StrainView } from "@/components/views/strain-view";
 import { TodayView } from "@/components/views/today-view";
 import { TrainingView } from "@/components/views/training-view";
@@ -44,8 +46,18 @@ import type {
 } from "@/lib/coros/types";
 import { useI18n } from "@/lib/i18n/context";
 import type { Locale } from "@/lib/i18n/locale";
+import {
+  readStoredPreferences,
+  usePreferences,
+} from "@/lib/settings/preferences";
 
-type MainTab = "today" | "biology" | "strain" | "training" | "connect";
+type MainTab =
+  | "today"
+  | "biology"
+  | "strain"
+  | "training"
+  | "connect"
+  | "settings";
 
 interface AuthStatusState {
   connected: boolean;
@@ -92,7 +104,8 @@ function formatLocalizedDate(
 export function AppShell() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { locale, intlLocale, t, setLocale } = useI18n();
+  const { locale, intlLocale, t } = useI18n();
+  const { preferences } = usePreferences();
 
   const initialTabParam = searchParams.get("tab") as MainTab | null;
   const validTabs: MainTab[] = [
@@ -101,6 +114,7 @@ export function AppShell() {
     "strain",
     "training",
     "connect",
+    "settings",
   ];
   const [activeTab, setActiveTab] = useState<MainTab>(
     initialTabParam && validTabs.includes(initialTabParam)
@@ -120,7 +134,8 @@ export function AppShell() {
   const [selectedDate, setSelectedDate] = useState<string>(() =>
     new Date().toISOString().slice(0, 10),
   );
-  const [historyDays, setHistoryDays] = useState<HistoryRangeDays>(14);
+  const [historyDaysOverride, setHistoryDaysOverride] =
+    useState<HistoryRangeDays | null>(null);
   const [data, setData] = useState<DashboardPayload>(() =>
     buildDemoDashboard(new Date().toISOString().slice(0, 10), locale),
   );
@@ -132,7 +147,7 @@ export function AppShell() {
   const [activityModalOpen, setActivityModalOpen] = useState(false);
 
   const effectiveHistoryDays: HistoryRangeDays = authStatus.archiveEnabled
-    ? historyDays
+    ? (historyDaysOverride ?? preferences.defaultHistoryDays)
     : 14;
 
   const historyRangeOptions: Array<{
@@ -150,7 +165,20 @@ export function AppShell() {
   );
 
   useEffect(() => {
-    setGlassTempo("quick");
+    setGlassTempo(preferences.glassTempo);
+  }, [preferences.glassTempo]);
+
+  const appliedDefaultTabRef = useRef(false);
+  const initialUrlTabRef = useRef(searchParams.get("tab"));
+  useEffect(() => {
+    if (appliedDefaultTabRef.current) return;
+    appliedDefaultTabRef.current = true;
+    if (!initialUrlTabRef.current) {
+      const stored = readStoredPreferences();
+      if (stored.defaultTab !== "today") {
+        queueMicrotask(() => setActiveTab(stored.defaultTab));
+      }
+    }
   }, []);
 
   const fetchAuthStatus = useCallback(async () => {
@@ -160,7 +188,7 @@ export function AppShell() {
         const json = (await res.json()) as AuthStatusState;
         setAuthStatus(json);
         if (!json.archiveEnabled) {
-          setHistoryDays(14);
+          setHistoryDaysOverride(null);
         }
       }
     } catch {
@@ -187,7 +215,7 @@ export function AppShell() {
         if (res.status === 401) {
           toast.error(t.shell.toastSessionExpired);
           setAuthStatus({ connected: false });
-          setHistoryDays(14);
+          setHistoryDaysOverride(null);
           return;
         }
         throw new Error(t.shell.toastFetchError);
@@ -206,7 +234,7 @@ export function AppShell() {
         if (!cancelled && json) {
           setAuthStatus(json);
           if (!json.archiveEnabled) {
-            setHistoryDays(14);
+            setHistoryDaysOverride(null);
           }
         }
       })
@@ -228,7 +256,7 @@ export function AppShell() {
         if (res.status === 401) {
           toast.error(t.shell.toastSessionExpired);
           setAuthStatus({ connected: false });
-          setHistoryDays(14);
+          setHistoryDaysOverride(null);
           return;
         }
         if (!res.ok) return;
@@ -268,13 +296,14 @@ export function AppShell() {
     t.shell.toastConnected,
   ]);
 
-  function handleToggleLocale() {
-    const nextLocale: Locale = locale === "fr" ? "en" : "fr";
-    setLocale(nextLocale);
-    if (data.source === "demo") {
-      setData(buildDemoDashboard(selectedDate, nextLocale));
-    }
-  }
+  const handleLocaleChange = useCallback(
+    (nextLocale: Locale) => {
+      if (data.source === "demo") {
+        setData(buildDemoDashboard(selectedDate, nextLocale));
+      }
+    },
+    [data.source, selectedDate],
+  );
 
   async function handleManualSync() {
     await fetchAuthStatus();
@@ -313,9 +342,30 @@ export function AppShell() {
     t.shell.todayLabel,
   );
 
+  const navOptions = useMemo(
+    () => [
+      { value: "today" as const, label: t.nav.today, icon: <Sun /> },
+      { value: "biology" as const, label: t.nav.biology, icon: <HeartPulse /> },
+      { value: "strain" as const, label: t.nav.strain, icon: <Activity /> },
+      { value: "training" as const, label: t.nav.training, icon: <Calendar /> },
+      { value: "connect" as const, label: t.nav.connect, icon: <Link2 /> },
+    ],
+    [t.nav.biology, t.nav.connect, t.nav.strain, t.nav.today, t.nav.training],
+  );
+
   return (
     <div className="relative flex min-h-dvh flex-col pb-28 md:pb-10">
-      <AmbientAura recoveryTier={data.hero.recoveryTier} activeTab={activeTab} />
+      {preferences.ambientAura ? (
+        <AmbientAura
+          recoveryTier={data.hero.recoveryTier}
+          activeTab={activeTab}
+        />
+      ) : (
+        <div
+          aria-hidden
+          className="pointer-events-none fixed inset-0 -z-10 bg-[#080A0E]"
+        />
+      )}
       <GlassToaster
         title="COROS Extended"
         labels={{ less: t.common.showLess, clear: t.common.clear }}
@@ -364,36 +414,34 @@ export function AppShell() {
             </div>
           </div>
 
-          {/* Desktop Center Navigation */}
-          <div className="hidden lg:block">
-            <GlassTabs
+          {/* Desktop Center Navigation + Settings Button */}
+          <div className="hidden items-center gap-2 lg:flex">
+            <GlassTabs<MainTab>
               aria-label={t.nav.mainNavAria}
-              value={activeTab}
+              value={activeTab === "settings" ? null : activeTab}
               onValueChange={setActiveTab}
               size="md"
-              options={[
-                { value: "today", label: t.nav.today, icon: <Sun /> },
-                { value: "biology", label: t.nav.biology, icon: <HeartPulse /> },
-                { value: "strain", label: t.nav.strain, icon: <Activity /> },
-                { value: "training", label: t.nav.training, icon: <Calendar /> },
-                { value: "connect", label: t.nav.connect, icon: <Link2 /> },
-              ]}
+              options={navOptions}
             />
+            <GlassButton
+              size="md"
+              material={activeTab === "settings" ? "tinted" : "clear"}
+              aria-label={t.nav.settings}
+              title={t.nav.settings}
+              aria-current={activeTab === "settings" ? "page" : undefined}
+              onClick={() => setActiveTab("settings")}
+              className={
+                activeTab === "settings"
+                  ? "w-10 !px-0 bg-neutral-700 text-white ring-1 ring-white/20"
+                  : "w-10 !px-0 text-neutral-300 hover:text-white"
+              }
+            >
+              <Settings className="size-4" />
+            </GlassButton>
           </div>
 
-          {/* Right Language Toggle + Sync ActionButton */}
+          {/* Right Sync ActionButton */}
           <div className="flex shrink-0 items-center gap-2 pr-1">
-            <button
-              type="button"
-              onClick={handleToggleLocale}
-              aria-label={t.nav.switchLanguageAria}
-              title={t.nav.switchLanguageAria}
-              className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 text-xs font-bold tracking-wider text-slate-200 transition-colors hover:bg-white/[0.12] active:scale-[0.97]"
-            >
-              <Globe className="size-3.5 text-sky-400" />
-              <span>{t.nav.languageBadge}</span>
-            </button>
-
             <GlassActionButton
               size="md"
               material="tinted"
@@ -411,111 +459,124 @@ export function AppShell() {
           </div>
         </div>
 
-        {/* Tablet Secondary Top Tabs (md..lg) */}
-        <div className="mx-auto hidden max-w-6xl justify-center px-6 pb-2.5 md:flex lg:hidden">
-          <GlassTabs
+        {/* Tablet Secondary Top Tabs (md..lg) + Settings Button */}
+        <div className="mx-auto hidden max-w-6xl items-center justify-center gap-2 px-6 pb-2.5 md:flex lg:hidden">
+          <GlassTabs<MainTab>
             aria-label={t.nav.tabletNavAria}
-            value={activeTab}
+            value={activeTab === "settings" ? null : activeTab}
             onValueChange={setActiveTab}
             size="md"
-            options={[
-              { value: "today", label: t.nav.today, icon: <Sun /> },
-              { value: "biology", label: t.nav.biology, icon: <HeartPulse /> },
-              { value: "strain", label: t.nav.strain, icon: <Activity /> },
-              { value: "training", label: t.nav.training, icon: <Calendar /> },
-              { value: "connect", label: t.nav.connect, icon: <Link2 /> },
-            ]}
+            options={navOptions}
           />
+          <GlassButton
+            size="md"
+            material={activeTab === "settings" ? "tinted" : "clear"}
+            aria-label={t.nav.settings}
+            title={t.nav.settings}
+            aria-current={activeTab === "settings" ? "page" : undefined}
+            onClick={() => setActiveTab("settings")}
+            className={
+              activeTab === "settings"
+                ? "w-10 !px-0 bg-neutral-700 text-white ring-1 ring-white/20"
+                : "w-10 !px-0 text-neutral-300 hover:text-white"
+            }
+          >
+            <Settings className="size-4" />
+          </GlassButton>
         </div>
       </header>
 
       {/* Main Content Stage */}
       <main className="mx-auto w-full max-w-6xl flex-1 px-3 pt-3 sm:px-6 sm:pt-5">
-        {/* Date Navigator Row (dedicated clean row below sticky header so DateReel opens cleanly downward) */}
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-            <span className="font-semibold text-slate-200">
-              {formattedSelectedDate}
-            </span>
-            <span className="hidden font-mono text-[11px] sm:inline">
-              {selectedDate}
-            </span>
-            {authStatus.archiveEnabled ? (
-              <div className="ml-1">
-                <GlassTabs
-                  aria-label={t.shell.historyRangeAria}
-                  size="sm"
-                  value={`${effectiveHistoryDays}` as `${HistoryRangeDays}`}
-                  onValueChange={(val) =>
-                    setHistoryDays(Number(val) as HistoryRangeDays)
-                  }
-                  options={historyRangeOptions}
-                />
-              </div>
-            ) : null}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <GlassButtonGroup
-              aria-label={t.shell.changeDayAria}
-              size="lg"
-              material="clear"
-            >
-              <GlassButtonGroupItem
-                aria-label={t.shell.prevDayAria}
-                onClick={() => setSelectedDate((d) => shiftIsoDate(d, -1))}
-              >
-                <ChevronLeft />
-              </GlassButtonGroupItem>
-              <GlassButtonGroupItem
-                aria-label={t.shell.nextDayAria}
-                disabled={selectedDate >= todayIso}
-                onClick={() => setSelectedDate((d) => shiftIsoDate(d, 1))}
-              >
-                <ChevronRight />
-              </GlassButtonGroupItem>
-            </GlassButtonGroup>
-
-            <GlassPopover from="bottom">
-              <GlassPopoverTrigger className="px-3.5 text-xs sm:text-sm">
-                <Calendar className="size-3.5 text-sky-400" />
-                <span>{formattedSelectedDate}</span>
-              </GlassPopoverTrigger>
-              <GlassPopoverContent
-                over="edge"
-                side="bottom"
-                align="end"
-                initialFocus="content"
-                className="w-80"
-              >
-                <GlassPopoverTitle>{t.shell.pickDateTitle}</GlassPopoverTitle>
-                <div className="flex justify-center py-1">
-                  <GlassDateReel
-                    mode="date"
-                    aria-label={t.shell.displayedDateAria}
-                    value={selectedDate}
-                    max={todayIso}
-                    locale={intlLocale}
-                    intro={false}
-                    onValueChange={(val) => {
-                      if (val) setSelectedDate(val);
-                    }}
+        {/* Date Navigator Row (hidden on Settings view) */}
+        {activeTab !== "settings" ? (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+              <span className="font-semibold text-slate-200">
+                {formattedSelectedDate}
+              </span>
+              <span className="hidden font-mono text-[11px] sm:inline">
+                {selectedDate}
+              </span>
+              {authStatus.archiveEnabled ? (
+                <div className="ml-1">
+                  <GlassTabs
+                    aria-label={t.shell.historyRangeAria}
+                    size="sm"
+                    value={`${effectiveHistoryDays}` as `${HistoryRangeDays}`}
+                    onValueChange={(val) =>
+                      setHistoryDaysOverride(Number(val) as HistoryRangeDays)
+                    }
+                    options={historyRangeOptions}
                   />
                 </div>
-                <div className="flex justify-end gap-2">
-                  <GlassPopoverClose onClick={() => setSelectedDate(todayIso)}>
-                    {t.shell.todayLabel}
-                  </GlassPopoverClose>
-                  <GlassPopoverClose variant="solid">
-                    {t.common.ok}
-                  </GlassPopoverClose>
-                </div>
-              </GlassPopoverContent>
-            </GlassPopover>
-          </div>
-        </div>
+              ) : null}
+            </div>
 
-        {data.source === "demo" && activeTab !== "connect" ? (
+            <div className="flex items-center gap-2">
+              <GlassButtonGroup
+                aria-label={t.shell.changeDayAria}
+                size="lg"
+                material="clear"
+              >
+                <GlassButtonGroupItem
+                  aria-label={t.shell.prevDayAria}
+                  onClick={() => setSelectedDate((d) => shiftIsoDate(d, -1))}
+                >
+                  <ChevronLeft />
+                </GlassButtonGroupItem>
+                <GlassButtonGroupItem
+                  aria-label={t.shell.nextDayAria}
+                  disabled={selectedDate >= todayIso}
+                  onClick={() => setSelectedDate((d) => shiftIsoDate(d, 1))}
+                >
+                  <ChevronRight />
+                </GlassButtonGroupItem>
+              </GlassButtonGroup>
+
+              <GlassPopover from="bottom">
+                <GlassPopoverTrigger className="px-3.5 text-xs sm:text-sm">
+                  <Calendar className="size-3.5 text-sky-400" />
+                  <span>{formattedSelectedDate}</span>
+                </GlassPopoverTrigger>
+                <GlassPopoverContent
+                  over="edge"
+                  side="bottom"
+                  align="end"
+                  initialFocus="content"
+                  className="w-80"
+                >
+                  <GlassPopoverTitle>{t.shell.pickDateTitle}</GlassPopoverTitle>
+                  <div className="flex justify-center py-1">
+                    <GlassDateReel
+                      mode="date"
+                      aria-label={t.shell.displayedDateAria}
+                      value={selectedDate}
+                      max={todayIso}
+                      locale={intlLocale}
+                      intro={false}
+                      onValueChange={(val) => {
+                        if (val) setSelectedDate(val);
+                      }}
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <GlassPopoverClose onClick={() => setSelectedDate(todayIso)}>
+                      {t.shell.todayLabel}
+                    </GlassPopoverClose>
+                    <GlassPopoverClose variant="solid">
+                      {t.common.ok}
+                    </GlassPopoverClose>
+                  </div>
+                </GlassPopoverContent>
+              </GlassPopover>
+            </div>
+          </div>
+        ) : null}
+
+        {data.source === "demo" &&
+        activeTab !== "connect" &&
+        activeTab !== "settings" ? (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-400/20 bg-sky-500/10 px-4 py-2.5 text-xs text-sky-100">
             <span>
               <strong>{t.shell.demoBannerPrefix}</strong> {t.shell.demoBannerBody}
@@ -576,6 +637,21 @@ export function AppShell() {
             }}
           />
         ) : null}
+
+        {activeTab === "settings" ? (
+          <SettingsView
+            authStatus={authStatus}
+            dataSource={data.source}
+            onNavigateConnect={() => setActiveTab("connect")}
+            onSync={handleManualSync}
+            onAuthChanged={() => {
+              fetchAuthStatus();
+              fetchDashboard(selectedDate, true).catch(() => {});
+            }}
+            onLocaleChange={handleLocaleChange}
+            onHistoryDaysChange={(days) => setHistoryDaysOverride(days)}
+          />
+        ) : null}
       </main>
 
       {/* Mobile PWA Floating Bottom Liquid Glass Dock with clean backdrop scrim */}
@@ -583,10 +659,10 @@ export function AppShell() {
         aria-label={t.nav.mobileNavAria}
         className="safe-bottom pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center bg-gradient-to-t from-[#080A0E] via-[#080A0E]/85 to-transparent px-3 pt-6 pb-3 md:hidden"
       >
-        <div className="pointer-events-auto">
-          <GlassTabs
+        <div className="pointer-events-auto flex items-center gap-2">
+          <GlassTabs<MainTab>
             aria-label={t.nav.mobileTabsAria}
-            value={activeTab}
+            value={activeTab === "settings" ? null : activeTab}
             onValueChange={setActiveTab}
             size="lg"
             className="max-w-full shadow-2xl"
@@ -629,6 +705,21 @@ export function AppShell() {
               },
             ]}
           />
+          <GlassButton
+            size="lg"
+            material={activeTab === "settings" ? "tinted" : "clear"}
+            aria-label={t.nav.settings}
+            title={t.nav.settings}
+            aria-current={activeTab === "settings" ? "page" : undefined}
+            onClick={() => setActiveTab("settings")}
+            className={
+              activeTab === "settings"
+                ? "w-12 !px-0 bg-neutral-700 text-white shadow-2xl ring-1 ring-white/20"
+                : "w-12 !px-0 text-neutral-300 shadow-2xl hover:text-white"
+            }
+          >
+            <Settings className="size-[18px]" />
+          </GlassButton>
         </div>
       </nav>
 

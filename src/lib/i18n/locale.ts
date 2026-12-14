@@ -1,4 +1,5 @@
 export type Locale = "fr" | "en";
+export type LocalePreference = "auto" | Locale;
 
 export const LOCALE_COOKIE_NAME = "coros_locale";
 

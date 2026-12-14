@@ -46,6 +46,8 @@ import type {
 } from "@/lib/coros/types";
 import { useI18n } from "@/lib/i18n/context";
 import { formatMessage } from "@/lib/i18n/messages";
+import { usePreferences } from "@/lib/settings/preferences";
+import { formatDistance } from "@/lib/settings/units";
 
 interface TrainingViewProps {
   data: DashboardPayload;
@@ -59,6 +61,7 @@ export function TrainingView({
   onRefreshDashboard,
 }: TrainingViewProps) {
   const { locale, intlLocale, t } = useI18n();
+  const { preferences } = usePreferences();
   const demoData = useMemo(() => buildDemoTrainingData(locale), [locale]);
 
   const [subTab, setSubTab] = useState<"calendar" | "plans" | "gpx">(
@@ -484,7 +487,13 @@ export function TrainingView({
                           {wo.durationMinutes
                             ? ` · ${wo.durationMinutes} ${t.common.min}`
                             : ""}
-                          {wo.distanceKm ? ` · ${wo.distanceKm} km` : ""}
+                          {wo.distanceKm
+                            ? ` · ${formatDistance(
+                                wo.distanceKm,
+                                preferences.unitSystem,
+                                1,
+                              )}`
+                            : ""}
                         </div>
                       </button>
                     ))}
@@ -649,7 +658,13 @@ export function TrainingView({
                       {item.durationMinutes
                         ? `${item.durationMinutes} ${t.common.min}`
                         : "—"}
-                      {item.distanceKm ? ` · ${item.distanceKm} km` : ""}
+                      {item.distanceKm
+                        ? ` · ${formatDistance(
+                            item.distanceKm,
+                            preferences.unitSystem,
+                            1,
+                          )}`
+                        : ""}
                     </span>
                     <button
                       type="button"

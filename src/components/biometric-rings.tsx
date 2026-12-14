@@ -6,6 +6,7 @@ import { GlassCounter } from "@/components/liquid-glass";
 import type { BiometricHeroSummary } from "@/lib/coros/types";
 import { useI18n } from "@/lib/i18n/context";
 import type { Locale } from "@/lib/i18n/locale";
+import { usePreferences } from "@/lib/settings/preferences";
 
 export type FocusRingKey = "sleep" | "recovery" | "strain";
 
@@ -178,6 +179,7 @@ export function BiometricRings({
   onSelectRing,
 }: BiometricRingsProps) {
   const { locale, intlLocale, t } = useI18n();
+  const { preferences } = usePreferences();
 
   const recoveryColors =
     hero.recoveryTier === "green"
@@ -214,7 +216,7 @@ export function BiometricRings({
           counterLocale={intlLocale}
           suffix="%"
           subtitle={formatHoursMinutes(hero.sleepDurationMinutes, locale)}
-          detailLine={`${t.rings.target} ${formatHoursMinutes(hero.sleepTargetMinutes, locale)}`}
+          detailLine={`${t.rings.target} ${formatHoursMinutes(preferences.sleepGoalMinutes || hero.sleepTargetMinutes, locale)}`}
           colorFrom="#38BDF8"
           colorTo="#2DD4BF"
           trackColor="rgba(56, 189, 248, 0.14)"

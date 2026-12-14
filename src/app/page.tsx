@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { I18nProvider } from "@/lib/i18n/context";
 import { getMessages } from "@/lib/i18n/messages";
-import { getServerLocale } from "@/lib/i18n/server";
+import { getServerLocale, getServerLocaleInfo } from "@/lib/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getServerLocale();
@@ -15,9 +15,13 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 async function LocalizedHome() {
-  const locale = await getServerLocale();
+  const { locale, detectedLocale, preference } = await getServerLocaleInfo();
   return (
-    <I18nProvider initialLocale={locale}>
+    <I18nProvider
+      initialLocale={locale}
+      detectedLocale={detectedLocale}
+      initialPreference={preference}
+    >
       <AppShell />
     </I18nProvider>
   );

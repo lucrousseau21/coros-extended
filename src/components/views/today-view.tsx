@@ -36,6 +36,8 @@ import type {
 } from "@/lib/coros/types";
 import { useI18n } from "@/lib/i18n/context";
 import { formatMessage } from "@/lib/i18n/messages";
+import { usePreferences } from "@/lib/settings/preferences";
+import { formatDistance } from "@/lib/settings/units";
 
 interface TodayViewProps {
   data: DashboardPayload;
@@ -55,6 +57,7 @@ export function TodayView({
   onSelectActivity,
 }: TodayViewProps) {
   const { locale, intlLocale, t } = useI18n();
+  const { preferences } = usePreferences();
   const [focusRing, setFocusRing] = useState<FocusRingKey>("recovery");
   const { hero } = data;
 
@@ -73,7 +76,7 @@ export function TodayView({
   const displayActivities =
     todayActivities.length > 0 ? todayActivities : data.activities.slice(0, 2);
 
-  const stepsGoal = 10000;
+  const stepsGoal = preferences.stepsGoal;
   const stepsPct = hero.steps
     ? Math.min(100, Math.round((hero.steps / stepsGoal) * 100))
     : 0;
@@ -480,7 +483,13 @@ export function TodayView({
                     {act.distanceKm > 0 ? (
                       <>
                         <span>·</span>
-                        <span>{act.distanceKm.toFixed(1)} km</span>
+                        <span>
+                          {formatDistance(
+                            act.distanceKm,
+                            preferences.unitSystem,
+                            1,
+                          )}
+                        </span>
                       </>
                     ) : null}
                   </div>
@@ -540,7 +549,13 @@ export function TodayView({
                     {item.durationMinutes
                       ? ` · ${item.durationMinutes} ${t.common.min}`
                       : ""}
-                    {item.distanceKm ? ` · ${item.distanceKm} km` : ""}
+                    {item.distanceKm
+                      ? ` · ${formatDistance(
+                          item.distanceKm,
+                          preferences.unitSystem,
+                          1,
+                        )}`
+                      : ""}
                   </div>
                   {item.description ? (
                     <p className="mt-1.5 text-xs text-slate-300">

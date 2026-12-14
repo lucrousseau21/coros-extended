@@ -29,6 +29,8 @@ import { localizeRaceDistance, resolveSportName } from "@/lib/coros/parsers";
 import type { DashboardPayload, SportActivity } from "@/lib/coros/types";
 import { useI18n } from "@/lib/i18n/context";
 import { formatMessage } from "@/lib/i18n/messages";
+import { usePreferences } from "@/lib/settings/preferences";
+import { formatDistance, formatPaceString } from "@/lib/settings/units";
 
 interface StrainViewProps {
   data: DashboardPayload;
@@ -50,6 +52,7 @@ export function StrainView({
   onSelectActivity,
 }: StrainViewProps) {
   const { locale, t } = useI18n();
+  const { preferences } = usePreferences();
   const [subTab, setSubTab] = useState<"load" | "activities">(initialSubTab);
   const [query, setQuery] = useState("");
   const [sportFilter, setSportFilter] = useState<string>("all");
@@ -461,7 +464,13 @@ export function StrainView({
                       {t.strain.dist}
                     </div>
                     <div className="mt-0.5 truncate font-semibold text-white">
-                      {act.distanceKm > 0 ? `${act.distanceKm.toFixed(1)} km` : "—"}
+                      {act.distanceKm > 0
+                        ? formatDistance(
+                            act.distanceKm,
+                            preferences.unitSystem,
+                            1,
+                          )
+                        : "—"}
                     </div>
                   </div>
                   <div className="min-w-0">
@@ -469,7 +478,7 @@ export function StrainView({
                       {t.strain.pace}
                     </div>
                     <div className="mt-0.5 truncate font-semibold text-sky-300">
-                      {act.avgPace || "—"}
+                      {formatPaceString(act.avgPace, preferences.unitSystem)}
                     </div>
                   </div>
                   <div className="min-w-0">

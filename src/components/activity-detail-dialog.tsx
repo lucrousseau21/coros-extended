@@ -49,18 +49,17 @@ import type {
 } from "@/lib/coros/types";
 import { useI18n } from "@/lib/i18n/context";
 import { formatMessage } from "@/lib/i18n/messages";
+import { usePreferences } from "@/lib/settings/preferences";
+import {
+  formatDistance,
+  formatElevation,
+  formatPaceSeconds,
+} from "@/lib/settings/units";
 
 interface ActivityDetailDialogProps {
   activity: SportActivity | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}
-
-function formatPace(seconds?: number): string {
-  if (!seconds || seconds <= 0) return "—";
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.round(seconds % 60);
-  return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
 function formatDuration(seconds?: number): string {
@@ -80,6 +79,7 @@ export function ActivityDetailDialog({
   onOpenChange,
 }: ActivityDetailDialogProps) {
   const { locale, t } = useI18n();
+  const { preferences } = usePreferences();
   const [liveDetail, setLiveDetail] = useState<ActivityDetailResponse | null>(
     null,
   );
@@ -278,7 +278,13 @@ export function ActivityDetailDialog({
                     {t.activityDialog.distance}
                   </div>
                   <div className="mt-1 font-mono text-lg font-bold text-white tabular-nums">
-                    {activity?.distanceKm ? `${activity.distanceKm.toFixed(2)} km` : "—"}
+                    {activity?.distanceKm
+                      ? formatDistance(
+                          activity.distanceKm,
+                          preferences.unitSystem,
+                          2,
+                        )
+                      : "—"}
                   </div>
                 </div>
                 <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
@@ -303,7 +309,11 @@ export function ActivityDetailDialog({
                     {activity?.trainingLoad ?? "—"}
                     <span className="text-xs text-slate-400">
                       {" "}
-                      · +{activity?.elevationGain ?? 0} m
+                      · +
+                      {formatElevation(
+                        activity?.elevationGain ?? 0,
+                        preferences.unitSystem,
+                      )}
                     </span>
                   </div>
                 </div>
@@ -440,11 +450,18 @@ export function ActivityDetailDialog({
                           </TableCell>
                           <TableCell className="text-slate-300">
                             {lap.distanceMeters > 0
-                              ? `${(lap.distanceMeters / 1000).toFixed(2)} km`
+                              ? formatDistance(
+                                  lap.distanceMeters / 1000,
+                                  preferences.unitSystem,
+                                  2,
+                                )
                               : "—"}
                           </TableCell>
                           <TableCell className="text-sky-300">
-                            {formatPace(lap.avgPaceSeconds)}
+                            {formatPaceSeconds(
+                              lap.avgPaceSeconds,
+                              preferences.unitSystem,
+                            )}
                           </TableCell>
                           <TableCell className="text-rose-300">
                             {lap.avgHr ?? "—"}
