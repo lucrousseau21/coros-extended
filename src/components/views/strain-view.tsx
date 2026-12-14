@@ -25,7 +25,10 @@ import {
   GlassTabs,
 } from "@/components/liquid-glass";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
+import { localizeRaceDistance, resolveSportName } from "@/lib/coros/parsers";
 import type { DashboardPayload, SportActivity } from "@/lib/coros/types";
+import { useI18n } from "@/lib/i18n/context";
+import { formatMessage } from "@/lib/i18n/messages";
 
 interface StrainViewProps {
   data: DashboardPayload;
@@ -46,30 +49,47 @@ export function StrainView({
   initialSubTab = "load",
   onSelectActivity,
 }: StrainViewProps) {
+  const { locale, t } = useI18n();
   const [subTab, setSubTab] = useState<"load" | "activities">(initialSubTab);
   const [query, setQuery] = useState("");
   const [sportFilter, setSportFilter] = useState<string>("all");
 
   const { trainingLoad, fitnessAssessment, hero } = data;
 
+  const localizedActivities = useMemo(
+    () =>
+      data.activities.map((a) => ({
+        ...a,
+        localizedSportName: resolveSportName(a.sportType, a.sportName, locale),
+      })),
+    [data.activities, locale],
+  );
+
   const sportCategories = useMemo(() => {
-    const names = Array.from(new Set(data.activities.map((a) => a.sportName)));
+    const names = Array.from(
+      new Set(localizedActivities.map((a) => a.localizedSportName)),
+    );
     return ["all", ...names];
-  }, [data.activities]);
+  }, [localizedActivities]);
+
+  const effectiveSportFilter = sportCategories.includes(sportFilter)
+    ? sportFilter
+    : "all";
 
   const filteredActivities = useMemo(() => {
-    return data.activities.filter((act) => {
+    return localizedActivities.filter((act) => {
       const matchesSport =
-        sportFilter === "all" || act.sportName === sportFilter;
+        effectiveSportFilter === "all" ||
+        act.localizedSportName === effectiveSportFilter;
       const q = query.trim().toLowerCase();
       const matchesQuery =
         !q ||
         act.title.toLowerCase().includes(q) ||
-        act.sportName.toLowerCase().includes(q) ||
+        act.localizedSportName.toLowerCase().includes(q) ||
         act.date.includes(q);
       return matchesSport && matchesQuery;
     });
-  }, [data.activities, query, sportFilter]);
+  }, [localizedActivities, query, effectiveSportFilter]);
 
   const loadSeries = useMemo(() => {
     const sorted = [...(trainingLoad?.dailyLoadSeries ?? [])].sort((a, b) =>
@@ -92,21 +112,23 @@ export function StrainView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold tracking-tight text-white">
-            Effort, Charge & Fitness Lab
+            {t.strain.title}
           </h2>
-          <p className="text-xs text-slate-400">
-            Indice Strain (0–21), Base Fitness COROS, VO2max, prédictions et séances
-          </p>
+          <p className="text-xs text-slate-400">{t.strain.subtitle}</p>
         </div>
 
         <GlassTabs
-          aria-label="Sous-sections effort"
+          aria-label={t.strain.subTabsAria}
           value={subTab}
           onValueChange={setSubTab}
           size="md"
           options={[
-            { value: "load", label: "Charge & Forme", icon: <Gauge /> },
-            { value: "activities", label: "Activités", icon: <Activity /> },
+            { value: "load", label: t.strain.loadTab, icon: <Gauge /> },
+            {
+              value: "activities",
+              label: t.strain.activitiesTab,
+              icon: <Activity />,
+            },
           ]}
         />
       </div>
@@ -118,62 +140,63 @@ export function StrainView({
             <div className="carbon-surface rounded-2xl p-4">
               <div className="flex items-center gap-1.5 text-xs text-slate-400">
                 <Flame className="size-3.5 text-orange-400" />
-                Effort du jour
+                {t.strain.dailyStrain}
               </div>
               <div className="mt-1.5 font-mono text-2xl font-extrabold text-orange-300 tabular-nums">
                 {hero.strainScore.toFixed(1)}
                 <span className="text-xs font-normal text-slate-400"> / 21</span>
               </div>
               <div className="mt-1 text-[11px] text-slate-400">
-                Zone cible {hero.optimalStrainMin.toFixed(0)}–{hero.optimalStrainMax.toFixed(0)}
+                {t.strain.targetZone} {hero.optimalStrainMin.toFixed(0)}–
+                {hero.optimalStrainMax.toFixed(0)}
               </div>
             </div>
 
             <div className="carbon-surface rounded-2xl p-4">
               <div className="flex items-center gap-1.5 text-xs text-slate-400">
                 <TrendingUp className="size-3.5 text-sky-400" />
-                Base Fitness (CTL)
+                {t.strain.baseFitness}
               </div>
               <div className="mt-1.5 font-mono text-2xl font-extrabold text-white tabular-nums">
                 {trainingLoad?.baseFitness ?? "—"}
               </div>
               <div className="mt-1 text-[11px] text-sky-300">
                 {trainingLoad?.weeklyLoad !== undefined
-                  ? `Charge hebdo : ${trainingLoad.weeklyLoad}`
+                  ? `${t.strain.weeklyLoad}: ${trainingLoad.weeklyLoad}`
                   : trainingLoad?.statusLabel
-                    ? `Statut : ${trainingLoad.statusLabel}`
-                    : "Charge long terme"}
+                    ? `${t.strain.statusPrefix}: ${trainingLoad.statusLabel}`
+                    : t.strain.longTermLoad}
               </div>
             </div>
 
             <div className="carbon-surface rounded-2xl p-4">
               <div className="flex items-center gap-1.5 text-xs text-slate-400">
                 <Activity className="size-3.5 text-amber-400" />
-                Impact Charge (ATL)
+                {t.strain.loadImpact}
               </div>
               <div className="mt-1.5 font-mono text-2xl font-extrabold text-white tabular-nums">
                 {trainingLoad?.loadImpact ?? "—"}
               </div>
               <div className="mt-1 text-[11px] text-amber-300">
                 {trainingLoad?.loadRatio !== undefined
-                  ? `Ratio charge : ${trainingLoad.loadRatio.toFixed(2)}`
+                  ? `${t.strain.loadRatio}: ${trainingLoad.loadRatio.toFixed(2)}`
                   : trainingLoad?.intensityTrend !== undefined
-                    ? `Tendance : ${trainingLoad.intensityTrend >= 0 ? "+" : ""}${trainingLoad.intensityTrend}`
-                    : "Charge court terme"}
+                    ? `${t.strain.trendPrefix}: ${trainingLoad.intensityTrend >= 0 ? "+" : ""}${trainingLoad.intensityTrend}`
+                    : t.strain.shortTermLoad}
               </div>
             </div>
 
             <div className="carbon-surface rounded-2xl p-4">
               <div className="flex items-center gap-1.5 text-xs text-slate-400">
                 <Award className="size-3.5 text-emerald-400" />
-                VO2max & Niveau
+                {t.strain.vo2maxAndLevel}
               </div>
               <div className="mt-1.5 font-mono text-2xl font-extrabold text-emerald-300 tabular-nums">
                 {fitnessAssessment?.vo2max ?? "—"}
                 <span className="text-xs font-normal text-slate-400"> ml/kg</span>
               </div>
               <div className="mt-1 text-[11px] text-slate-400">
-                Niveau course : {fitnessAssessment?.runningLevel ?? "—"}
+                {t.strain.runningLevel}: {fitnessAssessment?.runningLevel ?? "—"}
               </div>
             </div>
           </div>
@@ -184,12 +207,14 @@ export function StrainView({
               <div className="mb-3 flex items-start justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-semibold text-white">
-                    Charge d&apos;entraînement COROS ({loadSeries.length || 7} jours)
+                    {formatMessage(t.strain.loadChartTitle, {
+                      days: loadSeries.length || 7,
+                    })}
                   </h3>
                   <p className="text-xs text-slate-400">
                     {trainingLoad?.statusLabel
-                      ? `${trainingLoad.statusLabel}${trainingLoad.loadRatio !== undefined ? ` · Ratio ${trainingLoad.loadRatio.toFixed(2)}` : ""}`
-                      : "Équilibre charge court terme (ATL) / base fitness (CTL)"}
+                      ? `${trainingLoad.statusLabel}${trainingLoad.loadRatio !== undefined ? ` · ${t.strain.ratioPrefix} ${trainingLoad.loadRatio.toFixed(2)}` : ""}`
+                      : t.strain.loadChartSubtitleFallback}
                   </p>
                 </div>
                 {hasBaseFitnessSeries ? (
@@ -238,7 +263,7 @@ export function StrainView({
                     />
                     <Bar
                       dataKey="load"
-                      name="Charge CT (ATL)"
+                      name={t.strain.atlSeriesName}
                       fill="#F97316"
                       radius={[8, 8, 0, 0]}
                     />
@@ -246,7 +271,7 @@ export function StrainView({
                       <Line
                         type="monotone"
                         dataKey="baseFitness"
-                        name="Base Fitness (CTL)"
+                        name={t.strain.ctlSeriesName}
                         stroke="#38BDF8"
                         strokeWidth={2.5}
                         dot={{ r: 3, fill: "#38BDF8" }}
@@ -266,30 +291,36 @@ export function StrainView({
             <section className="carbon-surface rounded-[26px] p-5">
               <div className="mb-4">
                 <h3 className="text-sm font-semibold text-white">
-                  Fitness Lab & Prédictions de course
+                  {t.strain.fitnessLabTitle}
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Seuils physiologiques et projections EvoLab COROS
+                  {t.strain.fitnessLabSubtitle}
                 </p>
               </div>
 
               <div className="grid grid-cols-3 gap-2.5">
                 <div className="carbon-subsurface rounded-2xl p-3">
-                  <div className="text-[11px] text-slate-400">Allure Seuil</div>
+                  <div className="text-[11px] text-slate-400">
+                    {t.strain.thresholdPace}
+                  </div>
                   <div className="mt-1 font-mono text-base font-bold text-sky-300 tabular-nums">
                     {fitnessAssessment?.thresholdPace ?? "—"}
                   </div>
                 </div>
                 {fitnessAssessment?.thresholdHr ? (
                   <div className="carbon-subsurface rounded-2xl p-3">
-                    <div className="text-[11px] text-slate-400">FC Seuil</div>
+                    <div className="text-[11px] text-slate-400">
+                      {t.strain.thresholdHr}
+                    </div>
                     <div className="mt-1 font-mono text-base font-bold text-rose-300 tabular-nums">
                       {fitnessAssessment.thresholdHr} bpm
                     </div>
                   </div>
                 ) : (
                   <div className="carbon-subsurface rounded-2xl p-3">
-                    <div className="text-[11px] text-slate-400">VO2max</div>
+                    <div className="text-[11px] text-slate-400">
+                      {t.strain.vo2max}
+                    </div>
                     <div className="mt-1 font-mono text-base font-bold text-emerald-300 tabular-nums">
                       {fitnessAssessment?.vo2max
                         ? `${fitnessAssessment.vo2max} ml/kg`
@@ -299,14 +330,18 @@ export function StrainView({
                 )}
                 {fitnessAssessment?.runningPower ? (
                   <div className="carbon-subsurface rounded-2xl p-3">
-                    <div className="text-[11px] text-slate-400">Puissance</div>
+                    <div className="text-[11px] text-slate-400">
+                      {t.strain.power}
+                    </div>
                     <div className="mt-1 font-mono text-base font-bold text-orange-300 tabular-nums">
                       {fitnessAssessment.runningPower} W
                     </div>
                   </div>
                 ) : (
                   <div className="carbon-subsurface rounded-2xl p-3">
-                    <div className="text-[11px] text-slate-400">Niveau course</div>
+                    <div className="text-[11px] text-slate-400">
+                      {t.strain.runningLevel}
+                    </div>
                     <div className="mt-1 font-mono text-base font-bold text-amber-300 tabular-nums">
                       {fitnessAssessment?.runningLevel ?? "—"}
                     </div>
@@ -323,7 +358,7 @@ export function StrainView({
                     <div className="flex items-center gap-2">
                       <Timer className="size-3.5 text-emerald-400" />
                       <span className="text-sm font-medium text-white">
-                        {pred.distanceLabel}
+                        {localizeRaceDistance(pred.distanceLabel, locale)}
                       </span>
                     </div>
                     <div className="text-right font-mono tabular-nums">
@@ -349,8 +384,8 @@ export function StrainView({
             <GlassInput
               value={query}
               onValueChange={setQuery}
-              placeholder="Rechercher une séance, un lieu, une date..."
-              clearLabel="Effacer"
+              placeholder={t.strain.searchPlaceholder}
+              clearLabel={t.common.clear}
               size="md"
               start={<Search className="size-4 text-slate-400" />}
               className="w-full sm:w-80"
@@ -362,12 +397,12 @@ export function StrainView({
                   type="button"
                   onClick={() => setSportFilter(cat)}
                   className={`h-9 rounded-full border px-3.5 text-xs font-semibold transition-colors ${
-                    sportFilter === cat
+                    effectiveSportFilter === cat
                       ? "border-orange-400/50 bg-orange-500/20 text-orange-200"
                       : "border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]"
                   }`}
                 >
-                  {cat === "all" ? "Tous les sports" : cat}
+                  {cat === "all" ? t.strain.allSports : cat}
                 </button>
               ))}
             </div>
@@ -386,14 +421,14 @@ export function StrainView({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="text-xs font-semibold tracking-wider text-orange-300 uppercase">
-                        {act.sportName}
+                        {act.localizedSportName}
                       </span>
                       <span className="font-mono text-xs text-slate-400">
                         {act.date}
                       </span>
                       {act.inProgress ? (
                         <GlassBadge className="bg-emerald-500 text-white">
-                          ACTIF
+                          {t.common.active}
                         </GlassBadge>
                       ) : null}
                     </div>
@@ -407,32 +442,40 @@ export function StrainView({
                       {act.strainContribution.toFixed(1)}
                     </div>
                     <div className="text-[10px] tracking-wider text-orange-200/80 uppercase">
-                      Strain
+                      {t.strain.strainBadge}
                     </div>
                   </div>
                 </div>
 
                 <div className="mt-4 grid w-full grid-cols-2 gap-x-3 gap-y-2 border-t border-white/[0.07] pt-3 font-mono text-xs tabular-nums sm:grid-cols-4">
                   <div className="min-w-0">
-                    <div className="text-[10px] text-slate-400 uppercase">Durée</div>
+                    <div className="text-[10px] text-slate-400 uppercase">
+                      {t.strain.duration}
+                    </div>
                     <div className="mt-0.5 truncate font-semibold text-white">
                       {formatDuration(act.durationSeconds)}
                     </div>
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[10px] text-slate-400 uppercase">Dist.</div>
+                    <div className="text-[10px] text-slate-400 uppercase">
+                      {t.strain.dist}
+                    </div>
                     <div className="mt-0.5 truncate font-semibold text-white">
                       {act.distanceKm > 0 ? `${act.distanceKm.toFixed(1)} km` : "—"}
                     </div>
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[10px] text-slate-400 uppercase">Allure</div>
+                    <div className="text-[10px] text-slate-400 uppercase">
+                      {t.strain.pace}
+                    </div>
                     <div className="mt-0.5 truncate font-semibold text-sky-300">
                       {act.avgPace || "—"}
                     </div>
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[10px] text-slate-400 uppercase">FC Moy</div>
+                    <div className="text-[10px] text-slate-400 uppercase">
+                      {t.strain.avgHr}
+                    </div>
                     <div className="mt-0.5 truncate font-semibold text-rose-300">
                       {act.avgHr ? `${act.avgHr} bpm` : "—"}
                     </div>

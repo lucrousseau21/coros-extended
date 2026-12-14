@@ -1,3 +1,4 @@
+import type { Locale } from "@/lib/i18n/locale";
 import type {
   BiometricHeroSummary,
   DailyHealthSummary,
@@ -176,6 +177,7 @@ export function computeBiometricHero(params: {
   healthCheck: HealthCheckSnapshot | null;
   trainingLoad: TrainingLoadAssessment | null;
   activities: SportActivity[];
+  locale?: Locale;
 }): BiometricHeroSummary {
   const {
     selectedDate,
@@ -189,6 +191,7 @@ export function computeBiometricHero(params: {
     healthCheck,
     trainingLoad,
     activities,
+    locale = "fr",
   } = params;
 
   const sleep =
@@ -297,22 +300,37 @@ export function computeBiometricHero(params: {
 
   const optimal = getOptimalStrainWindow(recoveryScore);
 
-  // 4. Coach Guidance in French
-  let coachTitle = "Prêt pour performer";
+  // 4. Coach Guidance (FR / EN)
+  let coachTitle =
+    locale === "en" ? "Ready to perform" : "Prêt pour performer";
   let coachSummary =
-    "Votre VFC nocturne et votre récupération COROS sont dans le vert. Vous pouvez viser une séance structurée dans la zone d'effort cible.";
+    locale === "en"
+      ? "Your overnight HRV and COROS recovery are in the green. You can aim for a structured session within your target strain zone."
+      : "Votre VFC nocturne et votre récupération COROS sont dans le vert. Vous pouvez viser une séance structurée dans la zone d'effort cible.";
 
   if (recoveryTier === "red") {
-    coachTitle = "Priorité récupération";
+    coachTitle =
+      locale === "en" ? "Recovery priority" : "Priorité récupération";
     coachSummary =
-      "Signaux de fatigue détectés (VFC en baisse ou récupération incomplète). Privilégiez l'endurance très douce, la mobilité et le sommeil.";
+      locale === "en"
+        ? "Fatigue signals detected (lower HRV or incomplete recovery). Prioritize easy endurance, mobility, and sleep."
+        : "Signaux de fatigue détectés (VFC en baisse ou récupération incomplète). Privilégiez l'endurance très douce, la mobilité et le sommeil.";
   } else if (recoveryTier === "amber") {
-    coachTitle = "Charge maîtrisée conseillée";
+    coachTitle =
+      locale === "en"
+        ? "Controlled load advised"
+        : "Charge maîtrisée conseillée";
     coachSummary =
-      "Votre organisme assimile l'entraînement récent. Restez en endurance fondamentale ou respectez strictement votre zone cible aujourd'hui.";
+      locale === "en"
+        ? "Your body is absorbing recent training. Stay in base aerobic pace or keep strictly within your target zone today."
+        : "Votre organisme assimile l'entraînement récent. Restez en endurance fondamentale ou respectez strictement votre zone cible aujourd'hui.";
   } else if (strainScore >= optimal.max) {
-    coachTitle = "Objectif d'effort atteint";
-    coachSummary = `Effort du jour (${strainScore.toFixed(1)}) au sommet de votre fenêtre optimale (${optimal.min.toFixed(1)}–${optimal.max.toFixed(1)}). Place au retour au calme et à l'hydratation.`;
+    coachTitle =
+      locale === "en" ? "Strain target reached" : "Objectif d'effort atteint";
+    coachSummary =
+      locale === "en"
+        ? `Today's strain (${strainScore.toFixed(1)}) is at the top of your optimal window (${optimal.min.toFixed(1)}–${optimal.max.toFixed(1)}). Focus on cooldown and hydration.`
+        : `Effort du jour (${strainScore.toFixed(1)}) au sommet de votre fenêtre optimale (${optimal.min.toFixed(1)}–${optimal.max.toFixed(1)}). Place au retour au calme et à l'hydratation.`;
   }
 
   return {

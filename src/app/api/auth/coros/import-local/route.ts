@@ -4,11 +4,16 @@ import {
   detectLocalCorosCliToken,
   writeCorosSessionCookies,
 } from "@/lib/coros/session";
+import { getMessages } from "@/lib/i18n/messages";
+import { resolveLocaleFromNextRequest } from "@/lib/i18n/server";
 
 export async function POST(request: NextRequest) {
+  const locale = resolveLocaleFromNextRequest(request);
+  const apiT = getMessages(locale).api;
+
   if (process.env.NODE_ENV === "production") {
     return NextResponse.json(
-      { error: "Import local désactivé en production." },
+      { error: apiT.localImportProdDisabled },
       { status: 403 },
     );
   }
@@ -21,10 +26,7 @@ export async function POST(request: NextRequest) {
 
   if (!match) {
     return NextResponse.json(
-      {
-        error:
-          "Aucun jeton local trouvé dans ~/.coros-mcp-skill-gateway/. Connectez-vous via OAuth ou via `npx coros-mcp`.",
-      },
+      { error: apiT.noLocalTokenFound },
       { status: 404 },
     );
   }

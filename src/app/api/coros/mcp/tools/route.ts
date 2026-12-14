@@ -1,19 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
-import { OFFICIAL_CATALOG_FALLBACK } from "@/lib/coros/catalog";
+import { getOfficialCatalogFallback } from "@/lib/coros/catalog";
 import { CorosMcpClient } from "@/lib/coros/mcp-client";
 import {
   readCorosSession,
   writeCorosSessionCookies,
 } from "@/lib/coros/session";
+import { getMessages } from "@/lib/i18n/messages";
+import { resolveLocaleFromNextRequest } from "@/lib/i18n/server";
 
 export async function GET(request: NextRequest) {
+  const locale = resolveLocaleFromNextRequest(request);
+  const apiT = getMessages(locale).api;
+  const fallbackCatalog = getOfficialCatalogFallback(locale);
+
   const refresh = request.nextUrl.searchParams.get("refresh") === "1";
   const session = await readCorosSession();
 
   if (!session) {
     return NextResponse.json({
       source: "catalog-spec",
-      tools: OFFICIAL_CATALOG_FALLBACK,
+      tools: fallbackCatalog,
     });
   }
 
@@ -31,11 +37,9 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     return NextResponse.json({
       source: "catalog-spec",
-      tools: OFFICIAL_CATALOG_FALLBACK,
+      tools: fallbackCatalog,
       error:
-        error instanceof Error
-          ? error.message
-          : "Impossible de lister les outils MCP en direct.",
+        error instanceof Error ? error.message : apiT.mcpListFailed,
     });
   }
 }

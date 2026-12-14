@@ -4,6 +4,8 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { Flame, HeartPulse, Moon } from "lucide-react";
 import { GlassCounter } from "@/components/liquid-glass";
 import type { BiometricHeroSummary } from "@/lib/coros/types";
+import { useI18n } from "@/lib/i18n/context";
+import type { Locale } from "@/lib/i18n/locale";
 
 export type FocusRingKey = "sleep" | "recovery" | "strain";
 
@@ -13,11 +15,13 @@ interface BiometricRingsProps {
   onSelectRing?: (ring: FocusRingKey) => void;
 }
 
-function formatHoursMinutes(minutes: number): string {
+function formatHoursMinutes(minutes: number, locale: Locale): string {
   if (!minutes || minutes <= 0) return "—";
   const h = Math.floor(minutes / 60);
   const m = Math.round(minutes % 60);
-  return `${h}h${String(m).padStart(2, "0")}`;
+  return locale === "en"
+    ? `${h}h ${String(m).padStart(2, "0")}m`
+    : `${h}h${String(m).padStart(2, "0")}`;
 }
 
 interface SingleRingProps {
@@ -25,6 +29,7 @@ interface SingleRingProps {
   progress: number;
   displayValue: number;
   isDecimal?: boolean;
+  counterLocale: "fr-FR" | "en-US";
   suffix: string;
   subtitle: string;
   detailLine: string;
@@ -42,6 +47,7 @@ function SingleRing({
   progress,
   displayValue,
   isDecimal = false,
+  counterLocale,
   suffix,
   subtitle,
   detailLine,
@@ -139,7 +145,7 @@ function SingleRing({
           <div className="flex items-baseline gap-0.5 font-mono text-[20px] font-bold tracking-tight text-white tabular-nums sm:text-[30px]">
             <GlassCounter
               value={displayValue}
-              locales="fr-FR"
+              locales={counterLocale}
               format={
                 isDecimal
                   ? { minimumFractionDigits: 1, maximumFractionDigits: 1 }
@@ -171,6 +177,8 @@ export function BiometricRings({
   selectedRing = "recovery",
   onSelectRing,
 }: BiometricRingsProps) {
+  const { locale, intlLocale, t } = useI18n();
+
   const recoveryColors =
     hero.recoveryTier === "green"
       ? {
@@ -178,7 +186,7 @@ export function BiometricRings({
           to: "#10B981",
           track: "rgba(34, 211, 138, 0.14)",
           glow: "rgba(34, 211, 138, 0.25)",
-          text: "Optimale",
+          text: t.rings.tierOptimal,
         }
       : hero.recoveryTier === "amber"
         ? {
@@ -186,26 +194,27 @@ export function BiometricRings({
             to: "#F59E0B",
             track: "rgba(245, 158, 11, 0.14)",
             glow: "rgba(245, 158, 11, 0.25)",
-            text: "Modérée",
+            text: t.rings.tierModerate,
           }
         : {
             from: "#FB7185",
             to: "#F43F5E",
             track: "rgba(244, 63, 94, 0.16)",
             glow: "rgba(244, 63, 94, 0.25)",
-            text: "Basse",
+            text: t.rings.tierLow,
           };
 
   return (
     <div className="w-full">
       <div className="grid grid-cols-3 gap-2 sm:gap-4">
         <SingleRing
-          label="Sommeil"
+          label={t.rings.sleep}
           progress={(hero.sleepScore || 0) / 100}
           displayValue={hero.sleepScore || 0}
+          counterLocale={intlLocale}
           suffix="%"
-          subtitle={formatHoursMinutes(hero.sleepDurationMinutes)}
-          detailLine={`Cible ${formatHoursMinutes(hero.sleepTargetMinutes)}`}
+          subtitle={formatHoursMinutes(hero.sleepDurationMinutes, locale)}
+          detailLine={`${t.rings.target} ${formatHoursMinutes(hero.sleepTargetMinutes, locale)}`}
           colorFrom="#38BDF8"
           colorTo="#2DD4BF"
           trackColor="rgba(56, 189, 248, 0.14)"
@@ -218,15 +227,16 @@ export function BiometricRings({
         <SingleRing
           label={
             <>
-              <span className="sm:hidden">Récup.</span>
-              <span className="hidden sm:inline">Récupération</span>
+              <span className="sm:hidden">{t.rings.recoveryShort}</span>
+              <span className="hidden sm:inline">{t.rings.recovery}</span>
             </>
           }
           progress={(hero.recoveryScore || 0) / 100}
           displayValue={hero.recoveryScore || 0}
+          counterLocale={intlLocale}
           suffix="%"
           subtitle={recoveryColors.text}
-          detailLine={`VFC ${hero.hrvMs || "—"} ms`}
+          detailLine={`${t.rings.hrvPrefix} ${hero.hrvMs || "—"} ms`}
           colorFrom={recoveryColors.from}
           colorTo={recoveryColors.to}
           trackColor={recoveryColors.track}
@@ -237,13 +247,14 @@ export function BiometricRings({
         />
 
         <SingleRing
-          label="Effort"
+          label={t.rings.strain}
           progress={(hero.strainScore || 0) / 21}
           displayValue={hero.strainScore || 0}
           isDecimal
+          counterLocale={intlLocale}
           suffix=""
-          subtitle="sur 21"
-          detailLine={`Cible ${hero.optimalStrainMin.toFixed(0)}–${hero.optimalStrainMax.toFixed(0)}`}
+          subtitle={t.rings.outOf21}
+          detailLine={`${t.rings.target} ${hero.optimalStrainMin.toFixed(0)}–${hero.optimalStrainMax.toFixed(0)}`}
           colorFrom="#FB923C"
           colorTo="#F97316"
           trackColor="rgba(249, 115, 22, 0.15)"

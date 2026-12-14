@@ -8,6 +8,7 @@ import { CorosMcpClient } from "@/lib/coros/mcp-client";
 import { computeBiometricHero } from "@/lib/coros/metrics";
 import { resolveOwnerContext } from "@/lib/coros/owner";
 import {
+  localizeRaceDistance,
   normalizeDateIso,
   parseDailyHealthData,
   parseDevices,
@@ -24,6 +25,7 @@ import {
   parseTrainingLoadAssessment,
   parseTrainingSchedule,
   parseUserInfo,
+  resolveSportName,
 } from "@/lib/coros/parsers";
 import {
   readCorosSession,
@@ -45,6 +47,8 @@ import {
   recordSyncRun,
   saveParsedCorosBatchToArchive,
 } from "@/lib/db/owner-archive";
+import { getMessages } from "@/lib/i18n/messages";
+import { resolveLocaleFromNextRequest } from "@/lib/i18n/server";
 
 function toCompactDate(isoDate?: string | null): string | undefined {
   if (!isoDate) return undefined;
@@ -53,6 +57,9 @@ function toCompactDate(isoDate?: string | null): string | undefined {
 }
 
 export async function GET(request: NextRequest) {
+  const locale = resolveLocaleFromNextRequest(request);
+  const apiT = getMessages(locale).api;
+
   const requestedDate = normalizeDateIso(
     request.nextUrl.searchParams.get("date") ||
       new Date().toISOString().slice(0, 10),
@@ -62,7 +69,7 @@ export async function GET(request: NextRequest) {
 
   const session = forceDemo ? null : await readCorosSession();
   if (!session) {
-    return NextResponse.json(buildDemoDashboard(requestedDate));
+    return NextResponse.json(buildDemoDashboard(requestedDate, locale));
   }
 
   const client = new CorosMcpClient(session);
@@ -109,9 +116,7 @@ export async function GET(request: NextRequest) {
       archivedSnapshots = archived.snapshots;
     } catch (err) {
       archiveWarning =
-        err instanceof Error
-          ? err.message
-          : "Lecture archive Neon momentanément indisponible.";
+        err instanceof Error ? err.message : apiT.archiveReadUnavailable;
     }
   }
 
@@ -221,14 +226,14 @@ export async function GET(request: NextRequest) {
       const res = settled[idx];
       if (res.status === "fulfilled") {
         if (res.value.isError) {
-          toolErrors[key] = res.value.rawText || "Erreur outil COROS";
+          toolErrors[key] = res.value.rawText || apiT.corosToolError;
         } else {
           rawResponses[key] = res.value.rawText;
           structuredMap[key] = res.value.structuredContent;
         }
       } else {
         toolErrors[key] =
-          res.reason instanceof Error ? res.reason.message : "Appel échoué";
+          res.reason instanceof Error ? res.reason.message : apiT.callFailed;
       }
     });
 
@@ -242,7 +247,7 @@ export async function GET(request: NextRequest) {
       archivedDailyRecords.length === 0
     ) {
       return NextResponse.json(
-        { error: "Session COROS expirée. Veuillez vous reconnecter." },
+        { error: apiT.sessionExpired },
         { status: 401 },
       );
     }
@@ -283,6 +288,7 @@ export async function GET(request: NextRequest) {
   const liveRecoveryStatus = parseRecoveryStatus(
     rawResponses.recovery || "",
     structuredMap.recovery,
+    locale,
   );
   const menstruation = parseMenstruationCycles(
     rawResponses.menstruation || "",
@@ -295,14 +301,17 @@ export async function GET(request: NextRequest) {
   const liveFitnessAssessment = parseFitnessAssessment(
     rawResponses.fitness || "",
     structuredMap.fitness,
+    locale,
   );
   const liveActivities = parseSportRecords(
     rawResponses.activities || "",
     structuredMap.activities,
+    locale,
   );
   const schedule = parseTrainingSchedule(
     rawResponses.schedule || "",
     structuredMap.schedule,
+    locale,
   );
   const liveUserProfile = parseUserInfo(
     rawResponses.userInfo || "",
@@ -311,6 +320,7 @@ export async function GET(request: NextRequest) {
   const liveDevices = parseDevices(
     rawResponses.devices || "",
     structuredMap.devices,
+    locale,
   );
 
   // Persist fresh MCP data into private Neon archive (owner only, fail-safe)
@@ -347,9 +357,7 @@ export async function GET(request: NextRequest) {
       });
     } catch (err) {
       archiveWarning =
-        err instanceof Error
-          ? err.message
-          : "Sauvegarde Neon momentanément indisponible.";
+        err instanceof Error ? err.message : apiT.archiveSaveUnavailable;
     }
   }
 
@@ -405,8 +413,19 @@ export async function GET(request: NextRequest) {
     dailyHealth = merged.dailyHealth;
     recoveryStatus = merged.recoveryStatus;
     trainingLoad = merged.trainingLoad;
-    fitnessAssessment = merged.fitnessAssessment;
-    activities = merged.activities;
+    fitnessAssessment = merged.fitnessAssessment
+      ? {
+          ...merged.fitnessAssessment,
+          racePredictions: merged.fitnessAssessment.racePredictions.map((p) => ({
+            ...p,
+            distanceLabel: localizeRaceDistance(p.distanceLabel, locale),
+          })),
+        }
+      : null;
+    activities = merged.activities.map((a) => ({
+      ...a,
+      sportName: resolveSportName(a.sportType, a.sportName, locale),
+    }));
     userProfile = merged.userProfile;
     devices = merged.devices;
 
@@ -456,6 +475,7 @@ export async function GET(request: NextRequest) {
     healthCheck,
     trainingLoad,
     activities,
+    locale,
   });
 
   const payload: DashboardPayload = {

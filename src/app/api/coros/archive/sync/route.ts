@@ -26,6 +26,8 @@ import {
   recordSyncRun,
   saveParsedCorosBatchToArchive,
 } from "@/lib/db/owner-archive";
+import { getMessages } from "@/lib/i18n/messages";
+import { resolveLocaleFromNextRequest } from "@/lib/i18n/server";
 
 function isValidIsoDate(value?: string | null): value is string {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -40,10 +42,13 @@ function daysBetweenInclusive(startDate: string, endDate: string): number {
 }
 
 export async function POST(request: NextRequest) {
+  const locale = resolveLocaleFromNextRequest(request);
+  const apiT = getMessages(locale).api;
+
   const session = await readCorosSession();
   if (!session) {
     return NextResponse.json(
-      { error: "Authentification COROS requise." },
+      { error: apiT.authRequired },
       { status: 401 },
     );
   }
@@ -53,7 +58,7 @@ export async function POST(request: NextRequest) {
 
   if (!ownerCtx.isOwner || !ownerCtx.userId) {
     return NextResponse.json(
-      { error: "Accès réservé au propriétaire du site." },
+      { error: apiT.ownerOnly },
       { status: 403 },
     );
   }
@@ -61,7 +66,7 @@ export async function POST(request: NextRequest) {
   if (!ownerCtx.archiveReady) {
     return NextResponse.json(
       {
-        error: "Base Neon PostgreSQL ou clé de chiffrement non configurée.",
+        error: apiT.archiveNotConfigured,
         missingConfig: ownerCtx.missingArchiveConfig,
       },
       { status: 503 },
@@ -83,7 +88,7 @@ export async function POST(request: NextRequest) {
   if (mode === "backfill") {
     if (!isValidIsoDate(body.startDate) || !isValidIsoDate(body.endDate)) {
       return NextResponse.json(
-        { error: "startDate et endDate valides (YYYY-MM-DD) requises en mode backfill." },
+        { error: apiT.backfillDatesRequired },
         { status: 400 },
       );
     }
@@ -98,7 +103,7 @@ export async function POST(request: NextRequest) {
 
   if (startDate > endDate) {
     return NextResponse.json(
-      { error: "startDate doit être antérieure ou égale à endDate." },
+      { error: apiT.backfillDateOrder },
       { status: 400 },
     );
   }
@@ -106,10 +111,7 @@ export async function POST(request: NextRequest) {
   const spanDays = daysBetweenInclusive(startDate, endDate);
   if (spanDays > 31) {
     return NextResponse.json(
-      {
-        error:
-          "Chaque tranche de synchronisation est limitée à 31 jours pour rester compatible Vercel.",
-      },
+      { error: apiT.backfillMaxSpan },
       { status: 400 },
     );
   }
@@ -264,14 +266,14 @@ export async function POST(request: NextRequest) {
     const res = settled[idx];
     if (res.status === "fulfilled") {
       if (res.value.isError) {
-        toolErrors[key] = res.value.rawText || "Erreur outil COROS";
+        toolErrors[key] = res.value.rawText || apiT.corosToolError;
       } else {
         rawResponses[key] = res.value.rawText;
         structuredMap[key] = res.value.structuredContent;
       }
     } else {
       toolErrors[key] =
-        res.reason instanceof Error ? res.reason.message : "Appel échoué";
+        res.reason instanceof Error ? res.reason.message : apiT.callFailed;
     }
   });
 
@@ -307,6 +309,7 @@ export async function POST(request: NextRequest) {
   const recoveryStatus = parseRecoveryStatus(
     rawResponses.recovery || "",
     structuredMap.recovery,
+    locale,
   );
   const trainingLoad = parseTrainingLoadAssessment(
     rawResponses.trainingLoad || "",
@@ -315,10 +318,12 @@ export async function POST(request: NextRequest) {
   const fitnessAssessment = parseFitnessAssessment(
     rawResponses.fitness || "",
     structuredMap.fitness,
+    locale,
   );
   const activities = parseSportRecords(
     rawResponses.activities || "",
     structuredMap.activities,
+    locale,
   );
   const userProfile = parseUserInfo(
     rawResponses.userInfo || "",
@@ -327,6 +332,7 @@ export async function POST(request: NextRequest) {
   const devices = parseDevices(
     rawResponses.devices || "",
     structuredMap.devices,
+    locale,
   );
 
   try {
@@ -383,9 +389,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         error:
-          error instanceof Error
-            ? error.message
-            : "Erreur lors de l'enregistrement dans Neon PostgreSQL.",
+          error instanceof Error ? error.message : apiT.archiveSaveError,
       },
       { status: 500 },
     );

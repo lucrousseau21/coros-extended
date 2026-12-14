@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Activity,
   Calendar,
   ChevronLeft,
   ChevronRight,
+  Globe,
   HeartPulse,
   Link2,
   RefreshCw,
@@ -41,6 +42,8 @@ import type {
   DashboardPayload,
   SportActivity,
 } from "@/lib/coros/types";
+import { useI18n } from "@/lib/i18n/context";
+import type { Locale } from "@/lib/i18n/locale";
 
 type MainTab = "today" | "biology" | "strain" | "training" | "connect";
 
@@ -61,26 +64,22 @@ interface AuthStatusState {
 
 type HistoryRangeDays = 14 | 30 | 90 | 180 | 365;
 
-const HISTORY_RANGE_OPTIONS: Array<{ value: `${HistoryRangeDays}`; label: string }> = [
-  { value: "14", label: "14j" },
-  { value: "30", label: "30j" },
-  { value: "90", label: "90j" },
-  { value: "180", label: "6 mois" },
-  { value: "365", label: "1 an" },
-];
-
 function shiftIsoDate(isoDate: string, deltaDays: number): string {
   const dt = new Date(`${isoDate}T12:00:00Z`);
   dt.setUTCDate(dt.getUTCDate() + deltaDays);
   return dt.toISOString().slice(0, 10);
 }
 
-function formatFrenchDate(isoDate: string): string {
+function formatLocalizedDate(
+  isoDate: string,
+  intlLocale: string,
+  todayLabel: string,
+): string {
   try {
     const dt = new Date(`${isoDate}T12:00:00Z`);
     const today = new Date().toISOString().slice(0, 10);
-    if (isoDate === today) return "Aujourd'hui";
-    return dt.toLocaleDateString("fr-FR", {
+    if (isoDate === today) return todayLabel;
+    return dt.toLocaleDateString(intlLocale, {
       weekday: "short",
       day: "numeric",
       month: "short",
@@ -93,6 +92,7 @@ function formatFrenchDate(isoDate: string): string {
 export function AppShell() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { locale, intlLocale, t, setLocale } = useI18n();
 
   const initialTabParam = searchParams.get("tab") as MainTab | null;
   const validTabs: MainTab[] = [
@@ -122,7 +122,7 @@ export function AppShell() {
   );
   const [historyDays, setHistoryDays] = useState<HistoryRangeDays>(14);
   const [data, setData] = useState<DashboardPayload>(() =>
-    buildDemoDashboard(new Date().toISOString().slice(0, 10)),
+    buildDemoDashboard(new Date().toISOString().slice(0, 10), locale),
   );
   const [authStatus, setAuthStatus] = useState<AuthStatusState>({
     connected: false,
@@ -134,6 +134,20 @@ export function AppShell() {
   const effectiveHistoryDays: HistoryRangeDays = authStatus.archiveEnabled
     ? historyDays
     : 14;
+
+  const historyRangeOptions: Array<{
+    value: `${HistoryRangeDays}`;
+    label: string;
+  }> = useMemo(
+    () => [
+      { value: "14", label: t.shell.historyRanges["14"] },
+      { value: "30", label: t.shell.historyRanges["30"] },
+      { value: "90", label: t.shell.historyRanges["90"] },
+      { value: "180", label: t.shell.historyRanges["180"] },
+      { value: "365", label: t.shell.historyRanges["365"] },
+    ],
+    [t],
+  );
 
   useEffect(() => {
     setGlassTempo("quick");
@@ -171,17 +185,17 @@ export function AppShell() {
       });
       if (!res.ok) {
         if (res.status === 401) {
-          toast.error("Session COROS expirée — reconnexion requise.");
+          toast.error(t.shell.toastSessionExpired);
           setAuthStatus({ connected: false });
           setHistoryDays(14);
           return;
         }
-        throw new Error("Impossible de récupérer les données COROS.");
+        throw new Error(t.shell.toastFetchError);
       }
       const payload = (await res.json()) as DashboardPayload;
       setData(payload);
     },
-    [effectiveHistoryDays],
+    [effectiveHistoryDays, t.shell.toastFetchError, t.shell.toastSessionExpired],
   );
 
   useEffect(() => {
@@ -212,7 +226,7 @@ export function AppShell() {
       .then(async (res) => {
         if (cancelled) return;
         if (res.status === 401) {
-          toast.error("Session COROS expirée — reconnexion requise.");
+          toast.error(t.shell.toastSessionExpired);
           setAuthStatus({ connected: false });
           setHistoryDays(14);
           return;
@@ -225,7 +239,7 @@ export function AppShell() {
     return () => {
       cancelled = true;
     };
-  }, [selectedDate, effectiveHistoryDays]);
+  }, [selectedDate, effectiveHistoryDays, locale, t.shell.toastSessionExpired]);
 
   // Handle OAuth callback flags cleanly
   useEffect(() => {
@@ -233,7 +247,7 @@ export function AppShell() {
     const authError = searchParams.get("auth_error");
     if (connected === "1") {
       queueMicrotask(() => {
-        toast.success("Compte COROS connecté via MCP officiel !");
+        toast.success(t.shell.toastConnected);
         void fetchAuthStatus();
         void fetchDashboard(selectedDate, true).catch(() => {});
         router.replace("/?tab=today", { scroll: false });
@@ -245,15 +259,28 @@ export function AppShell() {
         router.replace("/?tab=connect", { scroll: false });
       });
     }
-  }, [searchParams, router, fetchAuthStatus, fetchDashboard, selectedDate]);
+  }, [
+    searchParams,
+    router,
+    fetchAuthStatus,
+    fetchDashboard,
+    selectedDate,
+    t.shell.toastConnected,
+  ]);
+
+  function handleToggleLocale() {
+    const nextLocale: Locale = locale === "fr" ? "en" : "fr";
+    setLocale(nextLocale);
+    if (data.source === "demo") {
+      setData(buildDemoDashboard(selectedDate, nextLocale));
+    }
+  }
 
   async function handleManualSync() {
     await fetchAuthStatus();
     await fetchDashboard(selectedDate, true);
     toast.success(
-      authStatus.connected
-        ? "Métriques COROS synchronisées."
-        : "Aperçu Démo actualisé.",
+      authStatus.connected ? t.shell.toastSyncedLive : t.shell.toastSyncedDemo,
     );
   }
 
@@ -262,7 +289,10 @@ export function AppShell() {
     subTab?: string,
   ) {
     setActiveTab(tab);
-    if (tab === "biology" && (subTab === "sleep" || subTab === "recovery" || subTab === "stress")) {
+    if (
+      tab === "biology" &&
+      (subTab === "sleep" || subTab === "recovery" || subTab === "stress")
+    ) {
       setBiologySubTab(subTab);
     }
     if (tab === "strain" && (subTab === "load" || subTab === "activities")) {
@@ -277,11 +307,19 @@ export function AppShell() {
   }
 
   const todayIso = new Date().toISOString().slice(0, 10);
+  const formattedSelectedDate = formatLocalizedDate(
+    selectedDate,
+    intlLocale,
+    t.shell.todayLabel,
+  );
 
   return (
     <div className="relative flex min-h-dvh flex-col pb-28 md:pb-10">
       <AmbientAura recoveryTier={data.hero.recoveryTier} activeTab={activeTab} />
-      <GlassToaster title="COROS Extended" labels={{ less: "Réduire", clear: "Effacer" }} />
+      <GlassToaster
+        title="COROS Extended"
+        labels={{ less: t.common.showLess, clear: t.common.clear }}
+      />
 
       {/* Top Navigation & Controls Header (all glass controls on this bar share md 40px height) */}
       <header className="safe-top sticky top-0 z-30 border-b border-white/[0.06] bg-[#080A0E]/75 backdrop-blur-xl">
@@ -313,11 +351,11 @@ export function AppShell() {
                     : "bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/35"
                 }`}
               >
-                {data.source === "coros" ? "LIVE" : "DÉMO"}
+                {data.source === "coros" ? t.common.live : t.common.demo}
               </span>
               {authStatus.archiveEnabled ? (
                 <span
-                  title="Archive privée Neon chiffrée AES-256-GCM active"
+                  title={t.shell.neonTooltip}
                   className="hidden shrink-0 items-center rounded-full bg-violet-500/20 px-2 py-0.5 text-[10px] font-bold tracking-wider text-violet-200 uppercase ring-1 ring-violet-400/35 sm:inline-flex"
                 >
                   NEON
@@ -329,35 +367,46 @@ export function AppShell() {
           {/* Desktop Center Navigation */}
           <div className="hidden lg:block">
             <GlassTabs
-              aria-label="Navigation principale"
+              aria-label={t.nav.mainNavAria}
               value={activeTab}
               onValueChange={setActiveTab}
               size="md"
               options={[
-                { value: "today", label: "Aujourd'hui", icon: <Sun /> },
-                { value: "biology", label: "Biologie", icon: <HeartPulse /> },
-                { value: "strain", label: "Effort", icon: <Activity /> },
-                { value: "training", label: "Plans", icon: <Calendar /> },
-                { value: "connect", label: "COROS", icon: <Link2 /> },
+                { value: "today", label: t.nav.today, icon: <Sun /> },
+                { value: "biology", label: t.nav.biology, icon: <HeartPulse /> },
+                { value: "strain", label: t.nav.strain, icon: <Activity /> },
+                { value: "training", label: t.nav.training, icon: <Calendar /> },
+                { value: "connect", label: t.nav.connect, icon: <Link2 /> },
               ]}
             />
           </div>
 
-          {/* Right ActionButton (40px row, pr-1 leaves room for droplet) */}
-          <div className="shrink-0 pr-1">
+          {/* Right Language Toggle + Sync ActionButton */}
+          <div className="flex shrink-0 items-center gap-2 pr-1">
+            <button
+              type="button"
+              onClick={handleToggleLocale}
+              aria-label={t.nav.switchLanguageAria}
+              title={t.nav.switchLanguageAria}
+              className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 text-xs font-bold tracking-wider text-slate-200 transition-colors hover:bg-white/[0.12] active:scale-[0.97]"
+            >
+              <Globe className="size-3.5 text-sky-400" />
+              <span>{t.nav.languageBadge}</span>
+            </button>
+
             <GlassActionButton
               size="md"
               material="tinted"
               className="bg-sky-500 text-white"
               icon={<RefreshCw />}
-              pendingLabel="Synchro..."
-              successLabel="À jour"
-              errorLabel="Réessayer"
+              pendingLabel={t.shell.syncPending}
+              successLabel={t.shell.syncSuccess}
+              errorLabel={t.shell.syncError}
               resetAfter={2200}
               onAction={handleManualSync}
             >
-              <span className="hidden sm:inline">Synchro</span>
-              <span className="sm:hidden">Sync</span>
+              <span className="hidden sm:inline">{t.shell.sync}</span>
+              <span className="sm:hidden">{t.shell.syncShort}</span>
             </GlassActionButton>
           </div>
         </div>
@@ -365,16 +414,16 @@ export function AppShell() {
         {/* Tablet Secondary Top Tabs (md..lg) */}
         <div className="mx-auto hidden max-w-6xl justify-center px-6 pb-2.5 md:flex lg:hidden">
           <GlassTabs
-            aria-label="Navigation principale tablette"
+            aria-label={t.nav.tabletNavAria}
             value={activeTab}
             onValueChange={setActiveTab}
             size="md"
             options={[
-              { value: "today", label: "Aujourd'hui", icon: <Sun /> },
-              { value: "biology", label: "Biologie", icon: <HeartPulse /> },
-              { value: "strain", label: "Effort", icon: <Activity /> },
-              { value: "training", label: "Plans", icon: <Calendar /> },
-              { value: "connect", label: "COROS", icon: <Link2 /> },
+              { value: "today", label: t.nav.today, icon: <Sun /> },
+              { value: "biology", label: t.nav.biology, icon: <HeartPulse /> },
+              { value: "strain", label: t.nav.strain, icon: <Activity /> },
+              { value: "training", label: t.nav.training, icon: <Calendar /> },
+              { value: "connect", label: t.nav.connect, icon: <Link2 /> },
             ]}
           />
         </div>
@@ -386,7 +435,7 @@ export function AppShell() {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
             <span className="font-semibold text-slate-200">
-              {formatFrenchDate(selectedDate)}
+              {formattedSelectedDate}
             </span>
             <span className="hidden font-mono text-[11px] sm:inline">
               {selectedDate}
@@ -394,13 +443,13 @@ export function AppShell() {
             {authStatus.archiveEnabled ? (
               <div className="ml-1">
                 <GlassTabs
-                  aria-label="Plage d'historique Neon"
+                  aria-label={t.shell.historyRangeAria}
                   size="sm"
                   value={`${effectiveHistoryDays}` as `${HistoryRangeDays}`}
                   onValueChange={(val) =>
                     setHistoryDays(Number(val) as HistoryRangeDays)
                   }
-                  options={HISTORY_RANGE_OPTIONS}
+                  options={historyRangeOptions}
                 />
               </div>
             ) : null}
@@ -408,18 +457,18 @@ export function AppShell() {
 
           <div className="flex items-center gap-2">
             <GlassButtonGroup
-              aria-label="Changer de jour"
+              aria-label={t.shell.changeDayAria}
               size="lg"
               material="clear"
             >
               <GlassButtonGroupItem
-                aria-label="Jour précédent"
+                aria-label={t.shell.prevDayAria}
                 onClick={() => setSelectedDate((d) => shiftIsoDate(d, -1))}
               >
                 <ChevronLeft />
               </GlassButtonGroupItem>
               <GlassButtonGroupItem
-                aria-label="Jour suivant"
+                aria-label={t.shell.nextDayAria}
                 disabled={selectedDate >= todayIso}
                 onClick={() => setSelectedDate((d) => shiftIsoDate(d, 1))}
               >
@@ -430,7 +479,7 @@ export function AppShell() {
             <GlassPopover from="bottom">
               <GlassPopoverTrigger className="px-3.5 text-xs sm:text-sm">
                 <Calendar className="size-3.5 text-sky-400" />
-                <span>{formatFrenchDate(selectedDate)}</span>
+                <span>{formattedSelectedDate}</span>
               </GlassPopoverTrigger>
               <GlassPopoverContent
                 over="edge"
@@ -439,14 +488,14 @@ export function AppShell() {
                 initialFocus="content"
                 className="w-80"
               >
-                <GlassPopoverTitle>Choisir une date</GlassPopoverTitle>
+                <GlassPopoverTitle>{t.shell.pickDateTitle}</GlassPopoverTitle>
                 <div className="flex justify-center py-1">
                   <GlassDateReel
                     mode="date"
-                    aria-label="Date affichée"
+                    aria-label={t.shell.displayedDateAria}
                     value={selectedDate}
                     max={todayIso}
-                    locale="fr-FR"
+                    locale={intlLocale}
                     intro={false}
                     onValueChange={(val) => {
                       if (val) setSelectedDate(val);
@@ -455,9 +504,11 @@ export function AppShell() {
                 </div>
                 <div className="flex justify-end gap-2">
                   <GlassPopoverClose onClick={() => setSelectedDate(todayIso)}>
-                    Aujourd&apos;hui
+                    {t.shell.todayLabel}
                   </GlassPopoverClose>
-                  <GlassPopoverClose variant="solid">OK</GlassPopoverClose>
+                  <GlassPopoverClose variant="solid">
+                    {t.common.ok}
+                  </GlassPopoverClose>
                 </div>
               </GlassPopoverContent>
             </GlassPopover>
@@ -467,14 +518,14 @@ export function AppShell() {
         {data.source === "demo" && activeTab !== "connect" ? (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-400/20 bg-sky-500/10 px-4 py-2.5 text-xs text-sky-100">
             <span>
-              <strong>Mode Démo :</strong> données d&apos;exemple pour prévisualiser l&apos;interface. Connectez votre montre COROS pour charger vos statistiques réelles.
+              <strong>{t.shell.demoBannerPrefix}</strong> {t.shell.demoBannerBody}
             </span>
             <button
               type="button"
               onClick={() => setActiveTab("connect")}
               className="font-semibold text-sky-300 underline-offset-4 hover:underline"
             >
-              Relier mon compte COROS →
+              {t.shell.demoBannerCta}
             </button>
           </div>
         ) : null}
@@ -529,12 +580,12 @@ export function AppShell() {
 
       {/* Mobile PWA Floating Bottom Liquid Glass Dock with clean backdrop scrim */}
       <nav
-        aria-label="Barre de navigation mobile"
+        aria-label={t.nav.mobileNavAria}
         className="safe-bottom pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center bg-gradient-to-t from-[#080A0E] via-[#080A0E]/85 to-transparent px-3 pt-6 pb-3 md:hidden"
       >
         <div className="pointer-events-auto">
           <GlassTabs
-            aria-label="Onglets mobiles"
+            aria-label={t.nav.mobileTabsAria}
             value={activeTab}
             onValueChange={setActiveTab}
             size="lg"
@@ -542,33 +593,39 @@ export function AppShell() {
             options={[
               {
                 value: "today",
-                label: <span className="hidden sm:inline">Jour</span>,
+                label: (
+                  <span className="hidden sm:inline">{t.nav.todayShort}</span>
+                ),
                 icon: <Sun />,
-                "aria-label": "Aujourd'hui",
+                "aria-label": t.nav.today,
               },
               {
                 value: "biology",
-                label: <span className="hidden sm:inline">Bio</span>,
+                label: (
+                  <span className="hidden sm:inline">{t.nav.biologyShort}</span>
+                ),
                 icon: <HeartPulse />,
-                "aria-label": "Biologie",
+                "aria-label": t.nav.biology,
               },
               {
                 value: "strain",
-                label: <span className="hidden sm:inline">Effort</span>,
+                label: <span className="hidden sm:inline">{t.nav.strain}</span>,
                 icon: <Activity />,
-                "aria-label": "Effort",
+                "aria-label": t.nav.strain,
               },
               {
                 value: "training",
-                label: <span className="hidden sm:inline">Plans</span>,
+                label: (
+                  <span className="hidden sm:inline">{t.nav.training}</span>
+                ),
                 icon: <Calendar />,
-                "aria-label": "Entraînement",
+                "aria-label": t.nav.trainingAria,
               },
               {
                 value: "connect",
-                label: <span className="hidden sm:inline">COROS</span>,
+                label: <span className="hidden sm:inline">{t.nav.connect}</span>,
                 icon: <Link2 />,
-                "aria-label": "Connexion COROS",
+                "aria-label": t.nav.connectAria,
               },
             ]}
           />

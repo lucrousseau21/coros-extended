@@ -4,8 +4,13 @@ import {
   startDeviceCliLoginSession,
 } from "@/lib/coros/oauth";
 import { writePendingAuthCookie } from "@/lib/coros/session";
+import { getMessages } from "@/lib/i18n/messages";
+import { resolveLocaleFromNextRequest } from "@/lib/i18n/server";
 
 export async function POST(request: NextRequest) {
+  const locale = resolveLocaleFromNextRequest(request);
+  const apiT = getMessages(locale).api;
+
   try {
     const body = (await request.json().catch(() => ({}))) as {
       region?: string;
@@ -25,9 +30,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         error:
-          error instanceof Error
-            ? error.message
-            : "Impossible de démarrer l'authentification PWA COROS.",
+          error instanceof Error ? error.message : apiT.pwaStartFailed,
       },
       { status: 500 },
     );

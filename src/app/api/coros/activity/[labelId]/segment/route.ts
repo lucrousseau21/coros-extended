@@ -4,11 +4,16 @@ import {
   readCorosSession,
   writeCorosSessionCookies,
 } from "@/lib/coros/session";
+import { formatMessage, getMessages } from "@/lib/i18n/messages";
+import { resolveLocaleFromNextRequest } from "@/lib/i18n/server";
 
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ labelId: string }> },
 ) {
+  const locale = resolveLocaleFromNextRequest(request);
+  const apiT = getMessages(locale).api;
+
   const { labelId } = await context.params;
   const body = (await request.json().catch(() => ({}))) as {
     sportType?: number;
@@ -27,7 +32,7 @@ export async function POST(
     );
     return NextResponse.json({
       demo: true,
-      summary: `Segment personnalisé (${minutes} min) — Allure moy. 4:14 /km · FC moy. 164 bpm · Puissance moy. 314 W · Cadence 183 ppm`,
+      summary: formatMessage(apiT.demoSegmentSummary, { minutes }),
     });
   }
 

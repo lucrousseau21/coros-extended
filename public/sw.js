@@ -1,4 +1,4 @@
-const CACHE_VERSION = "coros-extended-v2";
+const CACHE_VERSION = "coros-extended-v3";
 const STATIC_ASSETS = [
   "/icons/icon-192.png",
   "/icons/icon-512.png",

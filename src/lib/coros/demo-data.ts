@@ -1,5 +1,6 @@
-import { computeActivityStrain } from "./parsers";
+import type { Locale } from "@/lib/i18n/locale";
 import { computeBiometricHero } from "./metrics";
+import { computeActivityStrain } from "./parsers";
 import type {
   ActivityDetailResponse,
   DashboardPayload,
@@ -21,7 +22,11 @@ function isoDateDaysAhead(daysAhead: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export function buildDemoDashboard(selectedDate?: string): DashboardPayload {
+export function buildDemoDashboard(
+  selectedDate?: string,
+  locale: Locale = "fr",
+): DashboardPayload {
+  const isEn = locale === "en";
   const today = isoDateDaysAgo(0);
   const activeDate = selectedDate || today;
 
@@ -153,13 +158,62 @@ export function buildDemoDashboard(selectedDate?: string): DashboardPayload {
   ];
 
   const hrvDays = [
-    { date: isoDateDaysAgo(6), avgHrv: 59, baselineMin: 55, baselineMax: 74, evaluation: "Dans la norme", timeSeries: hrvCurveToday },
-    { date: isoDateDaysAgo(5), avgHrv: 64, baselineMin: 55, baselineMax: 74, evaluation: "Équilibré", timeSeries: hrvCurveToday },
-    { date: isoDateDaysAgo(4), avgHrv: 53, baselineMin: 55, baselineMax: 74, evaluation: "Fatigue légère", timeSeries: hrvCurveToday },
-    { date: isoDateDaysAgo(3), avgHrv: 67, baselineMin: 55, baselineMax: 74, evaluation: "Optimal", timeSeries: hrvCurveToday },
-    { date: isoDateDaysAgo(2), avgHrv: 62, baselineMin: 55, baselineMax: 74, evaluation: "Équilibré", timeSeries: hrvCurveToday },
-    { date: isoDateDaysAgo(1), avgHrv: 57, baselineMin: 55, baselineMax: 74, evaluation: "Récupération", timeSeries: hrvCurveToday },
-    { date: today, avgHrv: 71, baselineMin: 55, baselineMax: 74, evaluation: "Optimal", timeSeries: hrvCurveToday },
+    {
+      date: isoDateDaysAgo(6),
+      avgHrv: 59,
+      baselineMin: 55,
+      baselineMax: 74,
+      evaluation: isEn ? "Within baseline" : "Dans la norme",
+      timeSeries: hrvCurveToday,
+    },
+    {
+      date: isoDateDaysAgo(5),
+      avgHrv: 64,
+      baselineMin: 55,
+      baselineMax: 74,
+      evaluation: isEn ? "Balanced" : "Équilibré",
+      timeSeries: hrvCurveToday,
+    },
+    {
+      date: isoDateDaysAgo(4),
+      avgHrv: 53,
+      baselineMin: 55,
+      baselineMax: 74,
+      evaluation: isEn ? "Mild fatigue" : "Fatigue légère",
+      timeSeries: hrvCurveToday,
+    },
+    {
+      date: isoDateDaysAgo(3),
+      avgHrv: 67,
+      baselineMin: 55,
+      baselineMax: 74,
+      evaluation: isEn ? "Optimal" : "Optimal",
+      timeSeries: hrvCurveToday,
+    },
+    {
+      date: isoDateDaysAgo(2),
+      avgHrv: 62,
+      baselineMin: 55,
+      baselineMax: 74,
+      evaluation: isEn ? "Balanced" : "Équilibré",
+      timeSeries: hrvCurveToday,
+    },
+    {
+      date: isoDateDaysAgo(1),
+      avgHrv: 57,
+      baselineMin: 55,
+      baselineMax: 74,
+      evaluation: isEn ? "Recovering" : "Récupération",
+      timeSeries: hrvCurveToday,
+    },
+    {
+      date: today,
+      avgHrv: 71,
+      baselineMin: 55,
+      baselineMax: 74,
+      evaluation: isEn ? "Optimal" : "Optimal",
+      timeSeries: hrvCurveToday,
+    },
   ];
 
   const restingHrDays = [
@@ -220,8 +274,10 @@ export function buildDemoDashboard(selectedDate?: string): DashboardPayload {
     {
       labelId: "demo-run-today",
       sportType: 100,
-      sportName: "Course à pied",
-      title: "Footing Seuil Progressif — Parc de Sceaux",
+      sportName: isEn ? "Running" : "Course à pied",
+      title: isEn
+        ? "Progressive Threshold Run — Riverside Park"
+        : "Footing Seuil Progressif — Parc de Sceaux",
       date: today,
       startTime: "08:05",
       startTimestamp: Math.floor(Date.now() / 1000) - 18000,
@@ -240,7 +296,9 @@ export function buildDemoDashboard(selectedDate?: string): DashboardPayload {
       labelId: "demo-trail-yesterday",
       sportType: 102,
       sportName: "Trail",
-      title: "Sortie longue vallonnée — Forêt de Meudon",
+      title: isEn
+        ? "Rolling Long Trail Run — Ridge Loop"
+        : "Sortie longue vallonnée — Forêt de Meudon",
       date: isoDateDaysAgo(1),
       startTime: "09:15",
       durationSeconds: 5880,
@@ -256,8 +314,10 @@ export function buildDemoDashboard(selectedDate?: string): DashboardPayload {
     {
       labelId: "demo-track-2d",
       sportType: 103,
-      sportName: "Piste",
-      title: "VMA 6 × 1000 m (R: 1'30)",
+      sportName: isEn ? "Track" : "Piste",
+      title: isEn
+        ? "VO2max Track Intervals 6 × 1000 m (R: 1'30)"
+        : "VMA 6 × 1000 m (R: 1'30)",
       date: isoDateDaysAgo(2),
       startTime: "18:30",
       durationSeconds: 2940,
@@ -273,8 +333,10 @@ export function buildDemoDashboard(selectedDate?: string): DashboardPayload {
     {
       labelId: "demo-bike-3d",
       sportType: 200,
-      sportName: "Cyclisme",
-      title: "Récupération active Vallée de Chevreuse",
+      sportName: isEn ? "Cycling" : "Cyclisme",
+      title: isEn
+        ? "Active Recovery Spin — Valley Road"
+        : "Récupération active Vallée de Chevreuse",
       date: isoDateDaysAgo(3),
       startTime: "17:10",
       durationSeconds: 3300,
@@ -290,8 +352,10 @@ export function buildDemoDashboard(selectedDate?: string): DashboardPayload {
     {
       labelId: "demo-run-5d",
       sportType: 100,
-      sportName: "Course à pied",
-      title: "Endurance fondamentale bords de Seine",
+      sportName: isEn ? "Running" : "Course à pied",
+      title: isEn
+        ? "Base Endurance Run — River Path"
+        : "Endurance fondamentale bords de Seine",
       date: isoDateDaysAgo(5),
       startTime: "07:40",
       durationSeconds: 4080,
@@ -307,8 +371,10 @@ export function buildDemoDashboard(selectedDate?: string): DashboardPayload {
     {
       labelId: "demo-strength-6d",
       sportType: 400,
-      sportName: "Musculation",
-      title: "Gainage & Prévention blessures coureur",
+      sportName: isEn ? "Strength" : "Musculation",
+      title: isEn
+        ? "Core Stability & Runner Injury Prevention"
+        : "Gainage & Prévention blessures coureur",
       date: isoDateDaysAgo(6),
       startTime: "18:00",
       durationSeconds: 2760,
@@ -323,7 +389,7 @@ export function buildDemoDashboard(selectedDate?: string): DashboardPayload {
 
   const recoveryStatus = {
     percent: 88,
-    level: "Élevée",
+    level: isEn ? "High" : "Élevée",
     hoursToFullRecovery: 4,
   };
 
@@ -342,9 +408,12 @@ export function buildDemoDashboard(selectedDate?: string): DashboardPayload {
     baseFitness: 78,
     loadImpact: 86,
     intensityTrend: 8,
-    statusLabel: "Optimal — Progression maîtrisée",
-    recommendation:
-      "Votre charge aiguë reste alignée sur votre forme de base (ratio 1.10). Fenêtre idéale pour conserver le rythme semi-marathon.",
+    statusLabel: isEn
+      ? "Optimal — Controlled Progression"
+      : "Optimal — Progression maîtrisée",
+    recommendation: isEn
+      ? "Your acute load stays well aligned with your base fitness (ratio 1.10). Ideal window to maintain your half-marathon build."
+      : "Votre charge aiguë reste alignée sur votre forme de base (ratio 1.10). Fenêtre idéale pour conserver le rythme semi-marathon.",
     dailyLoadSeries: [
       { date: isoDateDaysAgo(6), load: 42 },
       { date: isoDateDaysAgo(5), load: 96 },
@@ -366,7 +435,11 @@ export function buildDemoDashboard(selectedDate?: string): DashboardPayload {
     racePredictions: [
       { distanceLabel: "5 km", predictedTime: "18:24", pace: "3:41 /km" },
       { distanceLabel: "10 km", predictedTime: "38:12", pace: "3:49 /km" },
-      { distanceLabel: "Semi-marathon", predictedTime: "1:24:35", pace: "4:01 /km" },
+      {
+        distanceLabel: isEn ? "Half Marathon" : "Semi-marathon",
+        predictedTime: "1:24:35",
+        pace: "4:01 /km",
+      },
       { distanceLabel: "Marathon", predictedTime: "2:59:10", pace: "4:15 /km" },
     ],
   };
@@ -379,16 +452,20 @@ export function buildDemoDashboard(selectedDate?: string): DashboardPayload {
           idInPlan: "sched-1",
           planId: "plan-semi-8w",
           date: today,
-          name: "Footing Seuil Progressif 3 × 2000m",
+          name: isEn
+            ? "Progressive Threshold 3 × 2000m"
+            : "Footing Seuil Progressif 3 × 2000m",
           sportType: 1,
-          sportName: "Course à pied",
+          sportName: isEn ? "Running" : "Course à pied",
           durationMinutes: 55,
           distanceKm: 11.5,
           trainingLoad: 110,
           completed: true,
           source: "plan" as const,
           editable: false,
-          description: "Échauffement 20' Z2 + 3 × 2000m à 4:10/km (R: 2' trot) + Retour au calme 10'.",
+          description: isEn
+            ? "20' Z2 warmup + 3 × 2000m at 4:10/km (R: 2' jog) + 10' cooldown."
+            : "Échauffement 20' Z2 + 3 × 2000m à 4:10/km (R: 2' trot) + Retour au calme 10'.",
         },
       ],
     },
@@ -399,16 +476,20 @@ export function buildDemoDashboard(selectedDate?: string): DashboardPayload {
           idInPlan: "sched-2",
           planId: "plan-semi-8w",
           date: isoDateDaysAhead(1),
-          name: "Footing Récupération Z1-Z2",
+          name: isEn
+            ? "Easy Recovery Run Z1–Z2"
+            : "Footing Récupération Z1-Z2",
           sportType: 1,
-          sportName: "Course à pied",
+          sportName: isEn ? "Running" : "Course à pied",
           durationMinutes: 40,
           distanceKm: 7.5,
           trainingLoad: 54,
           completed: false,
           source: "plan" as const,
           editable: true,
-          description: "40 min en aisance respiratoire stricte (< 142 bpm).",
+          description: isEn
+            ? "40 min conversational effort (< 142 bpm)."
+            : "40 min en aisance respiratoire stricte (< 142 bpm).",
         },
       ],
     },
@@ -419,16 +500,20 @@ export function buildDemoDashboard(selectedDate?: string): DashboardPayload {
           idInPlan: "sched-3",
           planId: "plan-semi-8w",
           date: isoDateDaysAhead(2),
-          name: "Fractionné Seuil 4 × 8 min",
+          name: isEn
+            ? "Threshold Intervals 4 × 8 min"
+            : "Fractionné Seuil 4 × 8 min",
           sportType: 1,
-          sportName: "Course à pied",
+          sportName: isEn ? "Running" : "Course à pied",
           durationMinutes: 65,
           distanceKm: 13.5,
           trainingLoad: 132,
           completed: false,
           source: "plan" as const,
           editable: true,
-          description: "20' Z2 + 4 × 8' allure semi (4:02–4:08 /km), récup 2'30 + 10' calme.",
+          description: isEn
+            ? "20' Z2 + 4 × 8' half-marathon pace (4:02–4:08 /km), 2'30 recovery + 10' cooldown."
+            : "20' Z2 + 4 × 8' allure semi (4:02–4:08 /km), récup 2'30 + 10' calme.",
         },
       ],
     },
@@ -438,16 +523,18 @@ export function buildDemoDashboard(selectedDate?: string): DashboardPayload {
         {
           idInPlan: "sched-4",
           date: isoDateDaysAhead(3),
-          name: "Vélo endurance douce",
+          name: isEn ? "Easy Aerobic Cycling" : "Vélo endurance douce",
           sportType: 2,
-          sportName: "Cyclisme",
+          sportName: isEn ? "Cycling" : "Cyclisme",
           durationMinutes: 50,
           distanceKm: 25,
           trainingLoad: 55,
           completed: false,
           source: "standalone" as const,
           editable: true,
-          description: "Vélocité 90 rpm en Zone 2 sans forcer sur les côtes.",
+          description: isEn
+            ? "High cadence 90 rpm in Zone 2 without pushing climbs."
+            : "Vélocité 90 rpm en Zone 2 sans forcer sur les côtes.",
         },
       ],
     },
@@ -462,7 +549,9 @@ export function buildDemoDashboard(selectedDate?: string): DashboardPayload {
           idInPlan: "sched-5",
           planId: "plan-semi-8w",
           date: isoDateDaysAhead(5),
-          name: "Sortie Longue Allure Spécifique",
+          name: isEn
+            ? "Long Run Race-Pace Finish"
+            : "Sortie Longue Allure Spécifique",
           sportType: 5,
           sportName: "Trail",
           durationMinutes: 95,
@@ -471,7 +560,9 @@ export function buildDemoDashboard(selectedDate?: string): DashboardPayload {
           completed: false,
           source: "plan" as const,
           editable: true,
-          description: "65' Z2 + 2 × 15' à 4:05 /km sur chemin roulant.",
+          description: isEn
+            ? "65' Z2 + 2 × 15' at 4:05 /km on rolling dirt trails."
+            : "65' Z2 + 2 × 15' à 4:05 /km sur chemin roulant.",
         },
       ],
     },
@@ -489,11 +580,12 @@ export function buildDemoDashboard(selectedDate?: string): DashboardPayload {
     healthCheck,
     trainingLoad,
     activities,
+    locale,
   });
 
   return {
     source: "demo",
-    region: "eu",
+    region: isEn ? "us" : "eu",
     syncedAt: new Date().toISOString(),
     selectedDate: activeDate,
     hero,
@@ -512,11 +604,11 @@ export function buildDemoDashboard(selectedDate?: string): DashboardPayload {
     activities,
     schedule,
     userProfile: {
-      nickname: "Luc R. (Aperçu Démo)",
-      gender: "Homme",
+      nickname: isEn ? "Alex M. (Demo Preview)" : "Luc R. (Aperçu Démo)",
+      gender: isEn ? "Male" : "Homme",
       heightCm: 179,
       weightKg: 69,
-      timezone: "Europe/Paris",
+      timezone: isEn ? "UTC" : "Europe/Paris",
       maxHr: 191,
       restingHr: 46,
     },
@@ -529,7 +621,7 @@ export function buildDemoDashboard(selectedDate?: string): DashboardPayload {
       },
       {
         name: "COROS HR Monitor",
-        model: "Brassard FC",
+        model: isEn ? "HR Armband" : "Brassard FC",
         firmware: "v2.04.0",
         batteryPercent: 86,
       },
@@ -542,26 +634,44 @@ export function buildDemoDashboard(selectedDate?: string): DashboardPayload {
 export function buildDemoActivityDetail(
   labelId: string,
   sportType = 100,
+  locale: Locale = "fr",
 ): ActivityDetailResponse {
+  const isEn = locale === "en";
   return {
     labelId,
     sportType,
     inProgress: false,
-    summaryText:
-      "Durée: 52:00 | Distance: 11.40 km | Allure moyenne: 4:33 /km | FC moyenne: 154 bpm | Puissance: 294 W | Charge: 112",
-    metrics: {
-      Durée: "52:00",
-      Distance: "11.40 km",
-      "Allure moy.": "4:33 /km",
-      "FC moy.": "154 bpm",
-      "FC max.": "174 bpm",
-      "Puissance moy.": "294 W",
-      "Cadence moy.": "178 ppm",
-      "Foulée moy.": "124 cm",
-      "Dénivelé +": "78 m",
-      Calories: "742 kcal",
-    },
-    feedbackNotes: "Sensations fluides sur les 3 blocs au seuil. Jambe légère.",
+    summaryText: isEn
+      ? "Duration: 52:00 | Distance: 11.40 km | Avg Pace: 4:33 /km | Avg HR: 154 bpm | Power: 294 W | Load: 112"
+      : "Durée: 52:00 | Distance: 11.40 km | Allure moyenne: 4:33 /km | FC moyenne: 154 bpm | Puissance: 294 W | Charge: 112",
+    metrics: isEn
+      ? {
+          Duration: "52:00",
+          Distance: "11.40 km",
+          "Avg Pace": "4:33 /km",
+          "Avg HR": "154 bpm",
+          "Max HR": "174 bpm",
+          "Avg Power": "294 W",
+          "Avg Cadence": "178 spm",
+          "Avg Stride": "124 cm",
+          "Elev Gain": "78 m",
+          Calories: "742 kcal",
+        }
+      : {
+          Durée: "52:00",
+          Distance: "11.40 km",
+          "Allure moy.": "4:33 /km",
+          "FC moy.": "154 bpm",
+          "FC max.": "174 bpm",
+          "Puissance moy.": "294 W",
+          "Cadence moy.": "178 ppm",
+          "Foulée moy.": "124 cm",
+          "Dénivelé +": "78 m",
+          Calories: "742 kcal",
+        },
+    feedbackNotes: isEn
+      ? "Smooth effort across all 3 threshold blocks. Legs felt snappy."
+      : "Sensations fluides sur les 3 blocs au seuil. Jambe légère.",
     laps: [
       { lapIndex: 1, distanceMeters: 1000, durationSeconds: 298, avgPaceSeconds: 298, adjustedPaceSeconds: 294, avgPower: 256, avgHr: 136, maxHr: 143, avgCadence: 172, groundTime: 248, strideLengthCm: 116, elevGain: 6, totalDescent: 2 },
       { lapIndex: 2, distanceMeters: 1000, durationSeconds: 292, avgPaceSeconds: 292, adjustedPaceSeconds: 290, avgPower: 264, avgHr: 141, maxHr: 147, avgCadence: 174, groundTime: 242, strideLengthCm: 118, elevGain: 4, totalDescent: 5 },
@@ -578,31 +688,37 @@ export function buildDemoActivityDetail(
   };
 }
 
-export function buildDemoTrainingData(): {
+export function buildDemoTrainingData(locale: Locale = "fr"): {
   plans: TrainingPlanSummary[];
   planDetails: Record<string, TrainingPlanDetails>;
   library: WorkoutLibraryItem[];
 } {
+  const isEn = locale === "en";
   const plans: TrainingPlanSummary[] = [
     {
       planId: "plan-semi-8w",
-      name: "Prépa Semi-Marathon Sub 1h25 (8 semaines)",
-      sportName: "Course à pied",
+      name: isEn
+        ? "Sub-1:25 Half Marathon Plan (8 weeks)"
+        : "Prépa Semi-Marathon Sub 1h25 (8 semaines)",
+      sportName: isEn ? "Running" : "Course à pied",
       status: 1,
-      statusLabel: "En cours",
+      statusLabel: isEn ? "In Progress" : "En cours",
       weeks: 8,
       startDate: isoDateDaysAgo(21),
       editable: true,
       sourceType: "mcp",
-      description:
-        "Progression progressive vers l'allure 4:01 /km avec 2 séances qualité par semaine + sortie longue spécifique.",
+      description: isEn
+        ? "Progressive build toward 4:01 /km goal pace with 2 quality sessions per week plus a race-specific long run."
+        : "Progression progressive vers l'allure 4:01 /km avec 2 séances qualité par semaine + sortie longue spécifique.",
     },
     {
       planId: "plan-trail-winter",
-      name: "Socle Aérobie & Côtes Hiver",
+      name: isEn
+        ? "Winter Aerobic Base & Hill Strength"
+        : "Socle Aérobie & Côtes Hiver",
       sportName: "Trail",
       status: 2,
-      statusLabel: "Terminé",
+      statusLabel: isEn ? "Completed" : "Terminé",
       weeks: 6,
       startDate: isoDateDaysAgo(70),
       editable: false,
@@ -613,14 +729,47 @@ export function buildDemoTrainingData(): {
   const planDetails: Record<string, TrainingPlanDetails> = {
     "plan-semi-8w": {
       planId: "plan-semi-8w",
-      name: "Prépa Semi-Marathon Sub 1h25 (8 semaines)",
-      description:
-        "Plan généré et synchronisé via COROS MCP. Focus seuil lactique et économie de course.",
-      phases: [
-        { name: "Phase 1 — Base Aérobie & Renforcement", weeks: "Semaines 1–2", focus: "Volume Z2 + lignes droites" },
-        { name: "Phase 2 — Développement Seuil", weeks: "Semaines 3–5", focus: "Blocs 2000m / 8' allure semi" },
-        { name: "Phase 3 — Spécifique & Affûtage", weeks: "Semaines 6–8", focus: "Allure course + taper -35%" },
-      ],
+      name: isEn
+        ? "Sub-1:25 Half Marathon Plan (8 weeks)"
+        : "Prépa Semi-Marathon Sub 1h25 (8 semaines)",
+      description: isEn
+        ? "Plan generated and synced via COROS MCP. Focuses on lactate threshold and running economy."
+        : "Plan généré et synchronisé via COROS MCP. Focus seuil lactique et économie de course.",
+      phases: isEn
+        ? [
+            {
+              name: "Phase 1 — Aerobic Base & Strength",
+              weeks: "Weeks 1–2",
+              focus: "Z2 volume + strides",
+            },
+            {
+              name: "Phase 2 — Threshold Development",
+              weeks: "Weeks 3–5",
+              focus: "2000m / 8' half-marathon blocks",
+            },
+            {
+              name: "Phase 3 — Race-Specific & Taper",
+              weeks: "Weeks 6–8",
+              focus: "Goal pace + 35% taper",
+            },
+          ]
+        : [
+            {
+              name: "Phase 1 — Base Aérobie & Renforcement",
+              weeks: "Semaines 1–2",
+              focus: "Volume Z2 + lignes droites",
+            },
+            {
+              name: "Phase 2 — Développement Seuil",
+              weeks: "Semaines 3–5",
+              focus: "Blocs 2000m / 8' allure semi",
+            },
+            {
+              name: "Phase 3 — Spécifique & Affûtage",
+              weeks: "Semaines 6–8",
+              focus: "Allure course + taper -35%",
+            },
+          ],
       workouts: [],
     },
   };
@@ -628,58 +777,72 @@ export function buildDemoTrainingData(): {
   const library: WorkoutLibraryItem[] = [
     {
       workoutId: "wo-ef-45",
-      name: "Endurance Fondamentale 45'",
+      name: isEn ? "Base Endurance 45'" : "Endurance Fondamentale 45'",
       sportType: 1,
-      sportName: "Course à pied",
+      sportName: isEn ? "Running" : "Course à pied",
       sourceType: "custom",
       durationMinutes: 45,
       distanceKm: 8.5,
       trainingLoad: 58,
-      description: "45 min en Zone 2 cardiaque (65–75% FCmax).",
+      description: isEn
+        ? "45 min in heart rate Zone 2 (65–75% HRmax)."
+        : "45 min en Zone 2 cardiaque (65–75% FCmax).",
     },
     {
       workoutId: "wo-seuil-3x10",
-      name: "Seuil 3 × 10 min Allure Semi",
+      name: isEn
+        ? "Threshold 3 × 10 min Half-Marathon Pace"
+        : "Seuil 3 × 10 min Allure Semi",
       sportType: 1,
-      sportName: "Course à pied",
+      sportName: isEn ? "Running" : "Course à pied",
       sourceType: "mcp",
       durationMinutes: 65,
       distanceKm: 13.8,
       trainingLoad: 134,
-      description: "20' Z2 + 3 × 10' @ 4:02–4:08 /km (R: 2'30) + 10' calme.",
+      description: isEn
+        ? "20' Z2 + 3 × 10' @ 4:02–4:08 /km (R: 2'30) + 10' cooldown."
+        : "20' Z2 + 3 × 10' @ 4:02–4:08 /km (R: 2'30) + 10' calme.",
     },
     {
       workoutId: "wo-vma-30-30",
-      name: "VMA 2 × (10 × 30\"/30\")",
+      name: isEn ? "VO2max 2 × (10 × 30\"/30\")" : "VMA 2 × (10 × 30\"/30\")",
       sportType: 1,
-      sportName: "Course à pied",
+      sportName: isEn ? "Running" : "Course à pied",
       sourceType: "official",
       durationMinutes: 48,
       distanceKm: 9.8,
       trainingLoad: 118,
-      description: "Classique de développement VO2max avec 3' entre les 2 séries.",
+      description: isEn
+        ? "Classic VO2max session with 3 min recovery between sets."
+        : "Classique de développement VO2max avec 3' entre les 2 séries.",
     },
     {
       workoutId: "wo-trail-cotes",
-      name: "Côtes Courtes Trail 10 × 45\"",
+      name: isEn
+        ? "Short Trail Hill Repeats 10 × 45\""
+        : "Côtes Courtes Trail 10 × 45\"",
       sportType: 5,
       sportName: "Trail",
       sourceType: "custom",
       durationMinutes: 60,
       distanceKm: 10.5,
       trainingLoad: 122,
-      description: "Échauffement 25' + 10 côtes dynamiques pente 8–10% + redescente trot.",
+      description: isEn
+        ? "25' warmup + 10 steep hill sprints (8–10% grade) + easy jog down."
+        : "Échauffement 25' + 10 côtes dynamiques pente 8–10% + redescente trot.",
     },
     {
       workoutId: "wo-velo-recup",
-      name: "Vélo Récupération 50' Z1",
+      name: isEn ? "Recovery Ride 50' Z1" : "Vélo Récupération 50' Z1",
       sportType: 2,
-      sportName: "Cyclisme",
+      sportName: isEn ? "Cycling" : "Cyclisme",
       sourceType: "custom",
       durationMinutes: 50,
       distanceKm: 24,
       trainingLoad: 48,
-      description: "Drainage actif sans impact articulaire à 90–95 rpm.",
+      description: isEn
+        ? "Zero-impact active recovery spin at 90–95 rpm."
+        : "Drainage actif sans impact articulaire à 90–95 rpm.",
     },
   ];
 

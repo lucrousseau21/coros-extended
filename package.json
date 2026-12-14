@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test src/lib/coros/__tests__/coros.test.ts src/lib/db/__tests__/archive.test.ts"
+    "test": "tsx --test src/lib/coros/__tests__/coros.test.ts src/lib/db/__tests__/archive.test.ts src/lib/i18n/__tests__/i18n.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
