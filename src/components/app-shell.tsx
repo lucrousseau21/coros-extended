@@ -137,7 +137,11 @@ export function AppShell() {
   const [historyDaysOverride, setHistoryDaysOverride] =
     useState<HistoryRangeDays | null>(null);
   const [data, setData] = useState<DashboardPayload>(() =>
-    buildDemoDashboard(new Date().toISOString().slice(0, 10), locale),
+    buildDemoDashboard(
+      new Date().toISOString().slice(0, 10),
+      locale,
+      preferences.defaultHistoryDays,
+    ),
   );
   const [authStatus, setAuthStatus] = useState<AuthStatusState>({
     connected: false,
@@ -146,7 +150,11 @@ export function AppShell() {
     useState<SportActivity | null>(null);
   const [activityModalOpen, setActivityModalOpen] = useState(false);
 
-  const effectiveHistoryDays: HistoryRangeDays = authStatus.archiveEnabled
+  const canSelectHistoryRange =
+    Boolean(authStatus.archiveEnabled) ||
+    (!authStatus.connected && data.source === "demo");
+
+  const effectiveHistoryDays: HistoryRangeDays = canSelectHistoryRange
     ? (historyDaysOverride ?? preferences.defaultHistoryDays)
     : 14;
 
@@ -187,7 +195,7 @@ export function AppShell() {
       if (res.ok) {
         const json = (await res.json()) as AuthStatusState;
         setAuthStatus(json);
-        if (!json.archiveEnabled) {
+        if (json.connected && !json.archiveEnabled) {
           setHistoryDaysOverride(null);
         }
       }
@@ -233,7 +241,7 @@ export function AppShell() {
       .then((json: AuthStatusState | null) => {
         if (!cancelled && json) {
           setAuthStatus(json);
-          if (!json.archiveEnabled) {
+          if (json.connected && !json.archiveEnabled) {
             setHistoryDaysOverride(null);
           }
         }
@@ -299,10 +307,12 @@ export function AppShell() {
   const handleLocaleChange = useCallback(
     (nextLocale: Locale) => {
       if (data.source === "demo") {
-        setData(buildDemoDashboard(selectedDate, nextLocale));
+        setData(
+          buildDemoDashboard(selectedDate, nextLocale, effectiveHistoryDays),
+        );
       }
     },
-    [data.source, selectedDate],
+    [data.source, effectiveHistoryDays, selectedDate],
   );
 
   async function handleManualSync() {
@@ -498,7 +508,7 @@ export function AppShell() {
               <span className="hidden font-mono text-[11px] sm:inline">
                 {selectedDate}
               </span>
-              {authStatus.archiveEnabled ? (
+              {canSelectHistoryRange ? (
                 <div className="ml-1">
                   <GlassTabs
                     aria-label={t.shell.historyRangeAria}

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  DAILY_STEPS_GOAL,
   DEFAULT_APP_PREFERENCES,
   formatDistance,
   formatElevation,
@@ -11,6 +12,11 @@ import {
 } from "../units";
 
 describe("App settings preferences sanitization", () => {
+  it("fixes DAILY_STEPS_GOAL at 7000 and excludes stepsGoal from editable preferences", () => {
+    assert.equal(DAILY_STEPS_GOAL, 7000);
+    assert.equal("stepsGoal" in DEFAULT_APP_PREFERENCES, false);
+  });
+
   it("returns defaults for invalid or empty input", () => {
     assert.deepEqual(sanitizePreferences(null), DEFAULT_APP_PREFERENCES);
     assert.deepEqual(sanitizePreferences(undefined), DEFAULT_APP_PREFERENCES);
@@ -18,7 +24,7 @@ describe("App settings preferences sanitization", () => {
     assert.deepEqual(sanitizePreferences({}), DEFAULT_APP_PREFERENCES);
   });
 
-  it("clamps sleepGoalMinutes and stepsGoal and validates enum values", () => {
+  it("clamps sleepGoalMinutes, strips legacy stepsGoal, and validates enum values", () => {
     const parsed = sanitizePreferences({
       unitSystem: "imperial",
       sleepGoalMinutes: 200,
@@ -31,17 +37,17 @@ describe("App settings preferences sanitization", () => {
     assert.deepEqual(parsed, {
       unitSystem: "imperial",
       sleepGoalMinutes: 360,
-      stepsGoal: 20000,
       ambientAura: false,
       glassTempo: "default",
       defaultTab: "strain",
       defaultHistoryDays: 90,
     });
+    assert.equal("stepsGoal" in parsed, false);
 
     const rounded = sanitizePreferences({
       unitSystem: "stones",
       sleepGoalMinutes: 488, // -> 495 (nearest 15)
-      stepsGoal: 8260, // -> 8500 (nearest 500)
+      stepsGoal: 10000,
       ambientAura: "yes",
       glassTempo: "fast",
       defaultTab: "connect", // not allowed as StartTab
@@ -50,7 +56,6 @@ describe("App settings preferences sanitization", () => {
     assert.deepEqual(rounded, {
       unitSystem: "metric",
       sleepGoalMinutes: 495,
-      stepsGoal: 8500,
       ambientAura: true,
       glassTempo: "quick",
       defaultTab: "today",

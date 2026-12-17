@@ -15,7 +15,7 @@ Available in the browser and installable as a **full-screen PWA** on iOS Safari,
 - **Biology & Health**:
   - **Sleep**: architecture breakdown (Deep, REM, Light, Awake, naps) and clickable daily night bubbles.
   - **Recovery**: clickable daily recovery bubbles, nocturnal HRV trend with COROS normal baseline band, and Resting HR tracking.
-  - **Stress & Vitals**: 24h stress timeline, nocturnal HRV, SpO2, and respiratory rate.
+  - **Stress & Vitals**: daily stress summary adapted to the selected history window (`14d / 30d / 90d / 6m / 1y`), nocturnal HRV, SpO2, and respiratory rate.
 - **Strain & Fitness Lab**: Training Load (Base Fitness / CTL, Load Impact / ATL, Load Ratio), VO2max, threshold pace & HR, running power, and race predictions (5K, 10K, Half, Marathon).
 - **Full Activity Details**: Laps & splits (`queryActivityLapData`), running dynamics (ground contact time, stride length, power), custom time-segment analysis (`queryCustomActivityLapData`), and `.FIT` file download.
 - **Training Plans & GPX**: COROS training schedule, multi-week plans, workout library, quick scheduling with `GlassDateReel`, and direct `.gpx` / `.kml` route upload to your watch (`uploadRouteFile`).

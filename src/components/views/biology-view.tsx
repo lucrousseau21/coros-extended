@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   HeartPulse,
@@ -17,17 +17,32 @@ import {
   CartesianGrid,
   Line,
   LineChart,
+  Rectangle,
   ReferenceArea,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
+  type BarShapeProps,
 } from "recharts";
 import { GlassTabs } from "@/components/liquid-glass";
-import { computeDailyRecoverySeries } from "@/lib/coros/metrics";
+import {
+  computeDailyRecoverySeries,
+  computeDailyStressSeries,
+  getStressZone,
+  type StressZone,
+} from "@/lib/coros/metrics";
 import type { DashboardPayload } from "@/lib/coros/types";
 import { useI18n } from "@/lib/i18n/context";
 import { formatMessage } from "@/lib/i18n/messages";
+
+const STRESS_ZONE_BAR_COLORS: Record<StressZone, string> = {
+  rest: "#2DD4BF",
+  low: "#38BDF8",
+  medium: "#F59E0B",
+  high: "#F43F5E",
+};
 
 interface BiologyViewProps {
   data: DashboardPayload;
@@ -54,9 +69,13 @@ export function BiologyView({
   const [selectedRecoveryDate, setSelectedRecoveryDate] = useState<
     string | null
   >(null);
+  const [selectedStressDate, setSelectedStressDate] = useState<string | null>(
+    null,
+  );
 
   const sleepStripRef = useRef<HTMLDivElement | null>(null);
   const recoveryStripRef = useRef<HTMLDivElement | null>(null);
+  const stressStripRef = useRef<HTMLDivElement | null>(null);
 
   const activeNight =
     (selectedNightDate
@@ -77,6 +96,58 @@ export function BiologyView({
       ? recoveryDays.find((d) => d.date === selectedRecoveryDate)
       : undefined) ?? recoveryDays[recoveryDays.length - 1];
 
+  const dailyStressSeries = useMemo(
+    () =>
+      computeDailyStressSeries({
+        stressDays: data.stressDays,
+        dailyHealth: data.dailyHealth,
+      }),
+    [data.dailyHealth, data.stressDays],
+  );
+
+  const activeStressDay =
+    (selectedStressDate
+      ? dailyStressSeries.find((d) => d.date === selectedStressDate)
+      : undefined) ??
+    dailyStressSeries.find((d) => d.date === data.selectedDate) ??
+    dailyStressSeries[dailyStressSeries.length - 1];
+
+  const stressStats = useMemo(() => {
+    if (dailyStressSeries.length === 0) {
+      return null;
+    }
+    const values = dailyStressSeries.map((d) => d.avgStress);
+    const avg = Math.round(
+      values.reduce((sum, v) => sum + v, 0) / values.length,
+    );
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const calmDays = dailyStressSeries.filter((d) => d.avgStress <= 50).length;
+    return {
+      avg,
+      avgZone: getStressZone(avg),
+      min,
+      max,
+      calmDays,
+      totalDays: dailyStressSeries.length,
+    };
+  }, [dailyStressSeries]);
+
+  const dailyStressChartData = useMemo(
+    () =>
+      dailyStressSeries.map((d) => ({
+        date: d.date.slice(5),
+        fullDate: d.date,
+        avgStress: d.avgStress,
+        minStress: d.minStress,
+        maxStress: d.maxStress,
+        zone: d.zone,
+        fill: STRESS_ZONE_BAR_COLORS[d.zone],
+        fillOpacity: activeStressDay?.date === d.date ? 1 : 0.75,
+      })),
+    [activeStressDay?.date, dailyStressSeries],
+  );
+
   const latestHrv =
     (activeRecoveryDay
       ? data.hrvDays.find((h) => h.date === activeRecoveryDay.date)
@@ -85,6 +156,8 @@ export function BiologyView({
   const lastSleepDate = data.sleepDays[data.sleepDays.length - 1]?.date ?? "";
   const lastRecoveryDate =
     recoveryDays[recoveryDays.length - 1]?.date ?? "";
+  const lastStressDate =
+    dailyStressSeries[dailyStressSeries.length - 1]?.date ?? "";
 
   useEffect(() => {
     const el =
@@ -92,7 +165,9 @@ export function BiologyView({
         ? sleepStripRef.current
         : subTab === "recovery"
           ? recoveryStripRef.current
-          : null;
+          : subTab === "stress"
+            ? stressStripRef.current
+            : null;
     if (!el) return;
     requestAnimationFrame(() => {
       el.scrollLeft = el.scrollWidth;
@@ -103,6 +178,8 @@ export function BiologyView({
     lastSleepDate,
     recoveryDays.length,
     lastRecoveryDate,
+    dailyStressSeries.length,
+    lastStressDate,
   ]);
 
   const sleepChartData = data.sleepDays.map((d) => ({
@@ -639,73 +716,221 @@ export function BiologyView({
       ) : null}
 
       {subTab === "stress" ? (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {/* Stress Time Series */}
-          <section className="carbon-surface rounded-[26px] p-5">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold text-white">
-                  {t.biology.timelineTitle}
-                </h3>
-                <p className="text-xs text-slate-400">
-                  {t.biology.zonesLegend}
-                </p>
-              </div>
-              <span className="shrink-0 whitespace-nowrap font-mono text-lg font-bold text-teal-300 tabular-nums">
-                {t.biology.avgPrefix} {data.hero.avgStress ?? "—"}/100
-              </span>
+        <div className="space-y-4">
+          {/* Daily Stress Selector Strip (adapts to top 14d / 30d / 90d / 180d / 1y filter) */}
+          {dailyStressSeries.length > 0 ? (
+            <div ref={stressStripRef} className="flex gap-2 overflow-x-auto pb-1">
+              {dailyStressSeries.map((day) => {
+                const isActive = activeStressDay?.date === day.date;
+                const activeClasses =
+                  day.zone === "rest"
+                    ? "border-teal-400/50 bg-teal-500/15 text-white"
+                    : day.zone === "low"
+                      ? "border-sky-400/50 bg-sky-500/15 text-white"
+                      : day.zone === "medium"
+                        ? "border-amber-400/50 bg-amber-500/15 text-white"
+                        : "border-rose-400/50 bg-rose-500/15 text-white";
+                const scoreColor =
+                  day.zone === "rest"
+                    ? "text-teal-300"
+                    : day.zone === "low"
+                      ? "text-sky-300"
+                      : day.zone === "medium"
+                        ? "text-amber-300"
+                        : "text-rose-300";
+                return (
+                  <button
+                    key={day.date}
+                    type="button"
+                    onClick={() => setSelectedStressDate(day.date)}
+                    className={`shrink-0 cursor-pointer rounded-2xl border px-3.5 py-2 text-left transition-colors ${
+                      isActive
+                        ? activeClasses
+                        : "border-white/8 bg-white/[0.03] text-slate-400 hover:bg-white/[0.06]"
+                    }`}
+                  >
+                    <div className="font-mono text-[11px]">{day.date.slice(5)}</div>
+                    <div
+                      className={`mt-0.5 font-mono text-sm font-bold tabular-nums ${scoreColor}`}
+                    >
+                      {day.avgStress}/100
+                    </div>
+                  </button>
+                );
+              })}
             </div>
+          ) : null}
 
-            <div className="h-56 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={data.stressTimeline}>
-                  <defs>
-                    <linearGradient id="stressFullGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#F59E0B" stopOpacity={0.48} />
-                      <stop offset="65%" stopColor="#14B8A6" stopOpacity={0.25} />
-                      <stop offset="95%" stopColor="#14B8A6" stopOpacity={0.02} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid
-                    stroke="rgba(255,255,255,0.06)"
-                    strokeDasharray="3 3"
-                    vertical={false}
-                  />
-                  <XAxis
-                    dataKey="time"
-                    stroke="#8B95A5"
-                    fontSize={11}
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <YAxis
-                    stroke="#8B95A5"
-                    fontSize={11}
-                    tickLine={false}
-                    axisLine={false}
-                    domain={[0, 100]}
-                    width={28}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#10141B",
-                      border: "1px solid rgba(255,255,255,0.12)",
-                      borderRadius: "12px",
-                      fontSize: "12px",
-                    }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="value"
-                    name={t.biology.stress}
-                    stroke="#2DD4BF"
-                    strokeWidth={2}
-                    fill="url(#stressFullGrad)"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </section>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {/* Daily Stress Summary & Multi-Day Bar Chart */}
+            <section className="carbon-surface rounded-[26px] p-5">
+              <div className="mb-3 flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-white">
+                    {formatMessage(t.biology.dailyStressTitle, {
+                      days: dailyStressSeries.length || 14,
+                    })}
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    {t.biology.zonesLegend}
+                  </p>
+                </div>
+                <span className="shrink-0 whitespace-nowrap font-mono text-lg font-bold text-teal-300 tabular-nums">
+                  {t.biology.avgPrefix}{" "}
+                  {stressStats?.avg ?? data.hero.avgStress ?? "—"}/100
+                </span>
+              </div>
+
+              {stressStats && activeStressDay ? (
+                <div className="mb-4 grid grid-cols-3 gap-2.5">
+                  <div className="carbon-subsurface rounded-2xl p-3">
+                    <div className="truncate text-[11px] text-slate-400">
+                      {t.biology.selectedDayLabel} · {activeStressDay.date.slice(5)}
+                    </div>
+                    <div className="mt-1 font-mono text-lg font-bold text-white tabular-nums">
+                      {activeStressDay.avgStress}
+                      <span className="text-xs font-normal text-slate-400">
+                        /100
+                      </span>
+                    </div>
+                    <div className="truncate font-mono text-[11px] text-teal-300">
+                      {activeStressDay.zone === "rest"
+                        ? t.biology.zoneRest
+                        : activeStressDay.zone === "low"
+                          ? t.biology.zoneLow
+                          : activeStressDay.zone === "medium"
+                            ? t.biology.zoneMedium
+                            : t.biology.zoneHigh}
+                      {activeStressDay.minStress !== undefined &&
+                      activeStressDay.maxStress !== undefined
+                        ? ` · ${formatMessage(t.biology.dayMinMax, {
+                            min: activeStressDay.minStress,
+                            max: activeStressDay.maxStress,
+                          })}`
+                        : ""}
+                    </div>
+                  </div>
+
+                  <div className="carbon-subsurface rounded-2xl p-3">
+                    <div className="truncate text-[11px] text-slate-400">
+                      {formatMessage(t.biology.periodAvgLabel, {
+                        days: stressStats.totalDays,
+                      })}
+                    </div>
+                    <div className="mt-1 font-mono text-lg font-bold text-sky-300 tabular-nums">
+                      {stressStats.avg}
+                      <span className="text-xs font-normal text-slate-400">
+                        /100
+                      </span>
+                    </div>
+                    <div className="truncate font-mono text-[11px] text-slate-400">
+                      {stressStats.avgZone === "rest"
+                        ? t.biology.zoneRest
+                        : stressStats.avgZone === "low"
+                          ? t.biology.zoneLow
+                          : stressStats.avgZone === "medium"
+                            ? t.biology.zoneMedium
+                            : t.biology.zoneHigh}
+                    </div>
+                  </div>
+
+                  <div className="carbon-subsurface rounded-2xl p-3">
+                    <div className="truncate text-[11px] text-slate-400">
+                      {formatMessage(t.biology.periodRangeLabel, {
+                        days: stressStats.totalDays,
+                      })}
+                    </div>
+                    <div className="mt-1 font-mono text-lg font-bold text-amber-300 tabular-nums">
+                      {stressStats.min}–{stressStats.max}
+                    </div>
+                    <div className="truncate font-mono text-[11px] text-slate-400">
+                      {formatMessage(t.biology.calmDaysRatio, {
+                        calm: stressStats.calmDays,
+                        total: stressStats.totalDays,
+                      })}
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+
+              {dailyStressChartData.length > 0 ? (
+                <div className="h-52 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={dailyStressChartData}>
+                      <CartesianGrid
+                        stroke="rgba(255,255,255,0.06)"
+                        strokeDasharray="3 3"
+                        vertical={false}
+                      />
+                      <XAxis
+                        dataKey="date"
+                        stroke="#8B95A5"
+                        fontSize={11}
+                        tickLine={false}
+                        axisLine={false}
+                        minTickGap={16}
+                      />
+                      <YAxis
+                        stroke="#8B95A5"
+                        fontSize={11}
+                        tickLine={false}
+                        axisLine={false}
+                        domain={[0, 100]}
+                        width={28}
+                      />
+                      {stressStats ? (
+                        <ReferenceLine
+                          y={stressStats.avg}
+                          stroke="rgba(148,163,184,0.45)"
+                          strokeDasharray="4 4"
+                        />
+                      ) : null}
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: "#10141B",
+                          border: "1px solid rgba(255,255,255,0.12)",
+                          borderRadius: "12px",
+                          fontSize: "12px",
+                        }}
+                        labelFormatter={(_label, payload) =>
+                          String(payload?.[0]?.payload?.fullDate ?? _label)
+                        }
+                        formatter={(val) => [`${val ?? 0} / 100`, t.biology.stress]}
+                      />
+                      <Bar
+                        dataKey="avgStress"
+                        name={t.biology.stress}
+                        maxBarSize={24}
+                        radius={[5, 5, 0, 0]}
+                        className="cursor-pointer"
+                        onClick={(_barData, index) => {
+                          const item = dailyStressChartData[index];
+                          if (item) {
+                            setSelectedStressDate(item.fullDate);
+                          }
+                        }}
+                        shape={(props: BarShapeProps) => {
+                          const entry = props.payload as
+                            | { fill?: string; fillOpacity?: number }
+                            | undefined;
+                          return (
+                            <Rectangle
+                              {...props}
+                              fill={entry?.fill ?? "#2DD4BF"}
+                              fillOpacity={entry?.fillOpacity ?? 0.8}
+                            />
+                          );
+                        }}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <div className="flex h-52 items-center justify-center rounded-2xl border border-dashed border-white/10 text-xs text-slate-400">
+                  {t.biology.noDailyStress}
+                </div>
+              )}
+            </section>
 
           {/* Complete Wellness Check (queryHealthCheckTimeSeries) */}
           <section className="carbon-surface rounded-[26px] p-5">
@@ -785,6 +1010,7 @@ export function BiologyView({
               </div>
             ) : null}
           </section>
+          </div>
         </div>
       ) : null}
     </div>

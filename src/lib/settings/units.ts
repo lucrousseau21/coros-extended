@@ -5,10 +5,11 @@ export type StartTab = "today" | "biology" | "strain" | "training";
 export type HistoryRangePref = 14 | 30 | 90 | 180 | 365;
 export type GlassTempoPref = "quick" | "default";
 
+export const DAILY_STEPS_GOAL = 7000;
+
 export interface AppPreferences {
   unitSystem: UnitSystem;
   sleepGoalMinutes: number;
-  stepsGoal: number;
   ambientAura: boolean;
   glassTempo: GlassTempoPref;
   defaultTab: StartTab;
@@ -18,7 +19,6 @@ export interface AppPreferences {
 export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   unitSystem: "metric",
   sleepGoalMinutes: 480,
-  stepsGoal: 10000,
   ambientAura: true,
   glassTempo: "quick",
   defaultTab: "today",
@@ -83,16 +83,9 @@ export function sanitizePreferences(raw: unknown): AppPreferences {
     sleepGoalMinutes = Math.min(600, Math.max(360, rounded));
   }
 
-  let stepsGoal = DEFAULT_APP_PREFERENCES.stepsGoal;
-  if (typeof obj.stepsGoal === "number" && Number.isFinite(obj.stepsGoal)) {
-    const rounded = Math.round(obj.stepsGoal / 500) * 500;
-    stepsGoal = Math.min(20000, Math.max(4000, rounded));
-  }
-
   return {
     unitSystem,
     sleepGoalMinutes,
-    stepsGoal,
     ambientAura,
     glassTempo,
     defaultTab,

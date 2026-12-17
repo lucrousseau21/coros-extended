@@ -534,28 +534,83 @@ export function parseStressLevel(
   structured?: unknown,
 ): StressDay[] {
   const json = tryParseJson(structured ?? rawText);
-  if (Array.isArray(json)) {
-    return json
-      .map((item) => {
+  if (json && typeof json === "object") {
+    const arr = Array.isArray(json)
+      ? json
+      : Array.isArray((json as Record<string, unknown>).records)
+        ? ((json as Record<string, unknown>).records as unknown[])
+        : Array.isArray((json as Record<string, unknown>).days)
+          ? ((json as Record<string, unknown>).days as unknown[])
+          : Array.isArray((json as Record<string, unknown>).data)
+            ? ((json as Record<string, unknown>).data as unknown[])
+            : null;
+    if (arr) {
+      const byDate = new Map<string, StressDay>();
+      for (const item of arr) {
         const obj = item as Record<string, unknown>;
-        return {
-          date: normalizeDateIso(String(obj.date ?? obj.happenDay ?? "")),
-          avgStress: Number(obj.avgStress ?? obj.stress ?? obj.value ?? 0),
-        };
-      })
-      .filter((d) => d.date && d.avgStress >= 0);
-  }
-
-  const results: StressDay[] = [];
-  for (const { date, block } of splitDateBlocks(rawText)) {
-    const val =
-      extractNumber(block, /(?:Average\s*Stress|Stress)\s*:\s*(\d+(?:\.\d+)?)/i) ??
-      extractNumber(block, /:\s*(\d{1,3})\b/);
-    if (val !== undefined) {
-      results.push({ date, avgStress: val });
+        const date = normalizeDateIso(String(obj.date ?? obj.happenDay ?? ""));
+        const avgStress = Number(
+          obj.avgStress ?? obj.avg ?? obj.stress ?? obj.value ?? Number.NaN,
+        );
+        if (!date || !Number.isFinite(avgStress) || avgStress < 0) continue;
+        const maxRaw = obj.maxStress ?? obj.max;
+        const minRaw = obj.minStress ?? obj.min;
+        const maxStress =
+          maxRaw !== undefined && Number.isFinite(Number(maxRaw))
+            ? Number(maxRaw)
+            : undefined;
+        const minStress =
+          minRaw !== undefined && Number.isFinite(Number(minRaw))
+            ? Number(minRaw)
+            : undefined;
+        byDate.set(date, {
+          date,
+          avgStress: Math.round(avgStress),
+          maxStress: maxStress !== undefined ? Math.round(maxStress) : undefined,
+          minStress: minStress !== undefined ? Math.round(minStress) : undefined,
+        });
+      }
+      return Array.from(byDate.values()).sort((a, b) =>
+        a.date.localeCompare(b.date),
+      );
     }
   }
-  return results;
+
+  const byDate = new Map<string, StressDay>();
+  for (const { date, block } of splitDateBlocks(rawText)) {
+    const val =
+      extractNumber(
+        block,
+        /(?:Average\s*Stress|Avg\s*Stress|Stress|Average|Avg)\s*:?\s*(?:Avg\s*)?(\d+(?:\.\d+)?)/i,
+      ) ??
+      extractNumber(block, /20\d{2}[-/]?\d{2}[-/]?\d{2}\s*:\s*(\d{1,3})\b/) ??
+      extractNumber(block, /:\s*(\d{1,3})\b/);
+    const maxStress = extractNumber(
+      block,
+      /(?:Max(?:imum)?(?:\s*Stress)?|Peak)\s*:?\s*(\d+(?:\.\d+)?)/i,
+    );
+    const minStress = extractNumber(
+      block,
+      /(?:Min(?:imum)?(?:\s*Stress)?|Lowest)\s*:?\s*(\d+(?:\.\d+)?)/i,
+    );
+    if (val !== undefined && val >= 0 && val <= 100) {
+      byDate.set(date, {
+        date,
+        avgStress: Math.round(val),
+        maxStress:
+          maxStress !== undefined && maxStress >= 0 && maxStress <= 100
+            ? Math.round(maxStress)
+            : undefined,
+        minStress:
+          minStress !== undefined && minStress >= 0 && minStress <= 100
+            ? Math.round(minStress)
+            : undefined,
+      });
+    }
+  }
+  return Array.from(byDate.values()).sort((a, b) =>
+    a.date.localeCompare(b.date),
+  );
 }
 
 export function parseStressTimeSeries(

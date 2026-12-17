@@ -714,6 +714,14 @@ export async function saveParsedCorosBatchToArchive(
     if (!rec.avgHr && item.avgHr && item.avgHr > 0) {
       rec.avgHr = { date: item.date, bpm: item.avgHr };
     }
+    if (
+      !rec.stress &&
+      typeof item.avgStress === "number" &&
+      Number.isFinite(item.avgStress) &&
+      item.avgStress >= 0
+    ) {
+      rec.stress = { date: item.date, avgStress: Math.round(item.avgStress) };
+    }
   }
   for (const item of params.trainingLoad?.dailyLoadSeries ?? []) {
     if (isIsoDate(item.date)) touch(item.date).loadPoint = item;

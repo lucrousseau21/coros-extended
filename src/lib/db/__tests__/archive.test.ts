@@ -163,6 +163,7 @@ describe("Archive + Live Merge Logic", () => {
         {
           date: "2026-10-05",
           hrv: { date: "2026-10-05", avgHrv: 58, timeSeries: [] },
+          dailyHealth: { date: "2026-10-05", steps: 8200, avgStress: 24 },
           loadPoint: {
             date: "2026-10-05",
             load: 60,
@@ -173,8 +174,16 @@ describe("Archive + Live Merge Logic", () => {
           },
         },
         {
+          date: "2026-11-12",
+          stressTimeline: [
+            { time: "08:00", value: 20 },
+            { time: "14:00", value: 40 },
+          ],
+        },
+        {
           date: "2026-12-13",
           hrv: { date: "2026-12-13", avgHrv: 55, timeSeries: [] },
+          stress: { date: "2026-12-13", avgStress: 29 },
         },
       ],
       archivedActivities: [
@@ -210,7 +219,7 @@ describe("Archive + Live Merge Logic", () => {
         stressDays: [],
         stressTimeline: [],
         healthCheck: null,
-        dailyHealth: [],
+        dailyHealth: [{ date: "2026-12-12", steps: 7400, avgStress: 33 }],
         recoveryStatus: null,
         trainingLoad: {
           dailyLoadSeries: [
@@ -246,6 +255,32 @@ describe("Archive + Live Merge Logic", () => {
     assert.equal(merged.hrvDays.length, 2);
     assert.equal(merged.hrvDays[0].date, "2026-10-05");
     assert.equal(merged.hrvDays[1].avgHrv, 69);
+
+    // Daily stress series populated across the 90-day range from stress, dailyHealth, and stressTimeline
+    assert.deepEqual(merged.stressDays, [
+      {
+        date: "2026-10-05",
+        avgStress: 24,
+        minStress: undefined,
+        maxStress: undefined,
+      },
+      {
+        date: "2026-11-12",
+        avgStress: 30,
+        minStress: 20,
+        maxStress: 40,
+      },
+      {
+        date: "2026-12-12",
+        avgStress: 33,
+      },
+      {
+        date: "2026-12-13",
+        avgStress: 29,
+        minStress: undefined,
+        maxStress: undefined,
+      },
+    ]);
 
     // Activities sorted descending and deduplicated with live winning
     assert.equal(merged.activities.length, 2);

@@ -34,6 +34,87 @@ export function getOptimalStrainWindow(recoveryScore: number): {
   return { min: 2.0, max: 7.0 };
 }
 
+export type StressZone = "rest" | "low" | "medium" | "high";
+
+export interface DailyStressPoint {
+  date: string;
+  avgStress: number;
+  minStress?: number;
+  maxStress?: number;
+  zone: StressZone;
+}
+
+export function getStressZone(stress: number): StressZone {
+  if (stress <= 25) return "rest";
+  if (stress <= 50) return "low";
+  if (stress <= 75) return "medium";
+  return "high";
+}
+
+export function computeDailyStressSeries(params: {
+  stressDays: StressDay[];
+  dailyHealth?: DailyHealthSummary[];
+  windowStart?: string;
+  endDate?: string;
+}): DailyStressPoint[] {
+  const { stressDays, dailyHealth = [], windowStart, endDate } = params;
+  const byDate = new Map<string, StressDay>();
+
+  for (const item of dailyHealth) {
+    if (
+      !item.date ||
+      typeof item.avgStress !== "number" ||
+      !Number.isFinite(item.avgStress) ||
+      item.avgStress < 0
+    ) {
+      continue;
+    }
+    byDate.set(item.date, {
+      date: item.date,
+      avgStress: Math.round(item.avgStress),
+    });
+  }
+
+  for (const item of stressDays) {
+    if (
+      !item.date ||
+      typeof item.avgStress !== "number" ||
+      !Number.isFinite(item.avgStress) ||
+      item.avgStress < 0
+    ) {
+      continue;
+    }
+    const existing = byDate.get(item.date);
+    byDate.set(item.date, {
+      date: item.date,
+      avgStress: Math.round(item.avgStress),
+      minStress:
+        item.minStress !== undefined && Number.isFinite(item.minStress)
+          ? Math.round(item.minStress)
+          : existing?.minStress,
+      maxStress:
+        item.maxStress !== undefined && Number.isFinite(item.maxStress)
+          ? Math.round(item.maxStress)
+          : existing?.maxStress,
+    });
+  }
+
+  return Array.from(byDate.values())
+    .filter((d) => {
+      if (windowStart && d.date < windowStart) return false;
+      if (endDate && d.date > endDate) return false;
+      return true;
+    })
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((d) => ({
+      date: d.date,
+      avgStress: d.avgStress,
+      minStress: d.minStress,
+      maxStress: d.maxStress,
+      zone: getStressZone(d.avgStress),
+    }));
+}
+
 export interface DailyRecoveryPoint {
   date: string;
   recoveryScore: number;

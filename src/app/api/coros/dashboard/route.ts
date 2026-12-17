@@ -5,7 +5,10 @@ import {
 } from "@/lib/coros/archive-merge";
 import { buildDemoDashboard } from "@/lib/coros/demo-data";
 import { CorosMcpClient } from "@/lib/coros/mcp-client";
-import { computeBiometricHero } from "@/lib/coros/metrics";
+import {
+  computeBiometricHero,
+  computeDailyStressSeries,
+} from "@/lib/coros/metrics";
 import { resolveOwnerContext } from "@/lib/coros/owner";
 import {
   localizeRaceDistance,
@@ -38,6 +41,7 @@ import type {
   DashboardPayload,
   FitnessAssessment,
   SportActivity,
+  StressDay,
   TrainingLoadAssessment,
   UserProfile,
 } from "@/lib/coros/types";
@@ -67,9 +71,19 @@ export async function GET(request: NextRequest) {
   const forceDemo = request.nextUrl.searchParams.get("demo") === "1";
   const forceRefresh = request.nextUrl.searchParams.get("refresh") === "1";
 
+  const daysParam = Number.parseInt(
+    request.nextUrl.searchParams.get("days") || "14",
+    10,
+  );
+
   const session = forceDemo ? null : await readCorosSession();
   if (!session) {
-    return NextResponse.json(buildDemoDashboard(requestedDate, locale));
+    const demoDays = Number.isFinite(daysParam)
+      ? Math.max(1, Math.min(365, daysParam))
+      : 14;
+    return NextResponse.json(
+      buildDemoDashboard(requestedDate, locale, demoDays),
+    );
   }
 
   const client = new CorosMcpClient(session);
@@ -77,10 +91,6 @@ export async function GET(request: NextRequest) {
   const archiveActive =
     ownerCtx.isOwner && ownerCtx.archiveReady && Boolean(ownerCtx.userId);
 
-  const daysParam = Number.parseInt(
-    request.nextUrl.searchParams.get("days") || "14",
-    10,
-  );
   const maxDays = archiveActive ? 365 : 30;
   const days = Number.isFinite(daysParam)
     ? Math.max(1, Math.min(maxDays, daysParam))
@@ -133,7 +143,7 @@ export async function GET(request: NextRequest) {
     !hasArchivedDay ||
     Boolean(archiveWarning);
 
-  const mcpDays = Math.min(days, 14);
+  const mcpDays = archiveActive ? Math.min(days, 14) : Math.min(days, 30);
   const hrvDaysWindow = Math.min(7, mcpDays);
   const compactEnd = toCompactDate(requestedDate);
   const compactStart = toCompactDate(shiftIsoDate(requestedDate, -(mcpDays - 1)));
@@ -176,7 +186,13 @@ export async function GET(request: NextRequest) {
           { forceRefresh },
         ),
       stressLevel: () =>
-        client.callTool("queryStressLevel", { days: mcpDays }, { forceRefresh }),
+        client.callTool(
+          "queryStressLevel",
+          requestedDate < todayIso && compactEnd
+            ? { startDate: compactStart, endDate: compactEnd }
+            : { days: mcpDays },
+          { forceRefresh },
+        ),
       stressSeries: () =>
         client.callTool(
           "queryStressTimeSeries",
@@ -192,7 +208,9 @@ export async function GET(request: NextRequest) {
       dailyHealth: () =>
         client.callTool(
           "queryDailyHealthData",
-          { days: mcpDays },
+          requestedDate < todayIso && compactEnd
+            ? { startDate: compactStart, endDate: compactEnd }
+            : { days: mcpDays },
           { forceRefresh },
         ),
       menstruation: () =>
@@ -365,7 +383,17 @@ export async function GET(request: NextRequest) {
   let hrvDays = liveHrvDays;
   let restingHrDays = liveRestingHrDays;
   let avgHrDays = liveAvgHrDays;
-  let stressDays = liveStressDays;
+  let stressDays: StressDay[] = computeDailyStressSeries({
+    stressDays: liveStressDays,
+    dailyHealth: liveDailyHealth,
+    windowStart,
+    endDate: requestedDate,
+  }).map(({ date, avgStress, minStress, maxStress }) => ({
+    date,
+    avgStress,
+    minStress,
+    maxStress,
+  }));
   let stressTimeline = liveStressTimeline;
   let healthCheck = liveHealthCheck;
   let dailyHealth = liveDailyHealth;

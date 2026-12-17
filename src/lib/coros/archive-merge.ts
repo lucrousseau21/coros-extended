@@ -280,9 +280,79 @@ export function mergeDashboardWithArchive(input: MergeDashboardArchiveInput) {
     windowStart,
     requestedDate,
   );
+  const liveStressWithFallback = (() => {
+    const byDate = new Map<string, StressDay>();
+    for (const d of live.dailyHealth) {
+      if (
+        d.date &&
+        typeof d.avgStress === "number" &&
+        Number.isFinite(d.avgStress) &&
+        d.avgStress >= 0
+      ) {
+        byDate.set(d.date, {
+          date: d.date,
+          avgStress: Math.round(d.avgStress),
+        });
+      }
+    }
+    for (const s of live.stressDays) {
+      if (
+        s.date &&
+        typeof s.avgStress === "number" &&
+        Number.isFinite(s.avgStress) &&
+        s.avgStress >= 0
+      ) {
+        byDate.set(s.date, s);
+      }
+    }
+    return Array.from(byDate.values());
+  })();
+
   const stressDays = mergeDateKeyedSeries(
-    archivedDailyRecords.map((r) => r.stress),
-    live.stressDays,
+    archivedDailyRecords.map((r) => {
+      const timelineVals = (r.stressTimeline ?? [])
+        .map((p) => p.value)
+        .filter((v) => Number.isFinite(v) && v >= 0);
+      const timelineMin =
+        timelineVals.length > 0 ? Math.min(...timelineVals) : undefined;
+      const timelineMax =
+        timelineVals.length > 0 ? Math.max(...timelineVals) : undefined;
+      const timelineAvg =
+        timelineVals.length > 0
+          ? Math.round(
+              timelineVals.reduce((sum, v) => sum + v, 0) / timelineVals.length,
+            )
+          : undefined;
+
+      if (r.stress) {
+        return {
+          ...r.stress,
+          minStress: r.stress.minStress ?? timelineMin,
+          maxStress: r.stress.maxStress ?? timelineMax,
+        };
+      }
+      if (
+        r.dailyHealth?.avgStress !== undefined &&
+        Number.isFinite(r.dailyHealth.avgStress)
+      ) {
+        return {
+          date: r.date,
+          avgStress: Math.round(r.dailyHealth.avgStress),
+          minStress: timelineMin,
+          maxStress: timelineMax,
+        };
+      }
+      if (timelineAvg !== undefined) {
+        return {
+          date: r.date,
+          avgStress: timelineAvg,
+          minStress: timelineMin,
+          maxStress: timelineMax,
+        };
+      }
+      return undefined;
+    }),
+    liveStressWithFallback,
     windowStart,
     requestedDate,
   );

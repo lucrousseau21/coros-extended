@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Activity,
   ArrowUpRight,
@@ -14,10 +14,14 @@ import {
   Zap,
 } from "lucide-react";
 import {
-  Area,
-  AreaChart,
+  Bar,
+  BarChart,
+  Rectangle,
   ResponsiveContainer,
   Tooltip,
+  XAxis,
+  YAxis,
+  type BarShapeProps,
 } from "recharts";
 import {
   GlassBadge,
@@ -29,6 +33,10 @@ import {
   BiometricRings,
   type FocusRingKey,
 } from "@/components/biometric-rings";
+import {
+  computeDailyStressSeries,
+  type StressZone,
+} from "@/lib/coros/metrics";
 import { resolveSportName } from "@/lib/coros/parsers";
 import type {
   DashboardPayload,
@@ -37,7 +45,14 @@ import type {
 import { useI18n } from "@/lib/i18n/context";
 import { formatMessage } from "@/lib/i18n/messages";
 import { usePreferences } from "@/lib/settings/preferences";
-import { formatDistance } from "@/lib/settings/units";
+import { DAILY_STEPS_GOAL, formatDistance } from "@/lib/settings/units";
+
+const STRESS_ZONE_COLORS: Record<StressZone, string> = {
+  rest: "#2DD4BF",
+  low: "#38BDF8",
+  medium: "#F59E0B",
+  high: "#F43F5E",
+};
 
 interface TodayViewProps {
   data: DashboardPayload;
@@ -76,10 +91,30 @@ export function TodayView({
   const displayActivities =
     todayActivities.length > 0 ? todayActivities : data.activities.slice(0, 2);
 
-  const stepsGoal = preferences.stepsGoal;
+  const stepsGoal = DAILY_STEPS_GOAL;
   const stepsPct = hero.steps
     ? Math.min(100, Math.round((hero.steps / stepsGoal) * 100))
     : 0;
+
+  const dailyStressChartData = useMemo(() => {
+    const series = computeDailyStressSeries({
+      stressDays: data.stressDays,
+      dailyHealth: data.dailyHealth,
+    });
+    return series.map((d) => ({
+      date: d.date.slice(5),
+      fullDate: d.date,
+      avgStress: d.avgStress,
+      fill: STRESS_ZONE_COLORS[d.zone],
+      fillOpacity: d.date === data.selectedDate ? 1 : 0.75,
+    }));
+  }, [data.dailyHealth, data.selectedDate, data.stressDays]);
+
+  const periodAvgStress = useMemo(() => {
+    if (dailyStressChartData.length === 0) return hero.avgStress;
+    const sum = dailyStressChartData.reduce((acc, d) => acc + d.avgStress, 0);
+    return Math.round(sum / dailyStressChartData.length);
+  }, [dailyStressChartData, hero.avgStress]);
 
   function handleRingClick(ring: FocusRingKey) {
     setFocusRing(ring);
@@ -295,37 +330,65 @@ export function TodayView({
             <Progress value={stepsPct} className="h-1.5 bg-white/10" />
           </div>
 
-          <div className="mt-4 h-32 w-full">
-            {data.stressTimeline.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={data.stressTimeline}>
-                  <defs>
-                    <linearGradient id="todayStressGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#14B8A6" stopOpacity={0.55} />
-                      <stop offset="95%" stopColor="#14B8A6" stopOpacity={0.02} />
-                    </linearGradient>
-                  </defs>
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#10141B",
-                      border: "1px solid rgba(255,255,255,0.12)",
-                      borderRadius: "12px",
-                      fontSize: "12px",
-                    }}
-                    formatter={(val) => [`${val ?? 0} / 100`, t.today.stress]}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="value"
-                    stroke="#2DD4BF"
-                    strokeWidth={2}
-                    fill="url(#todayStressGrad)"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
+          <div className="mt-4 space-y-1.5">
+            {dailyStressChartData.length > 0 ? (
+              <>
+                <div className="flex items-center justify-between text-[11px] text-slate-400">
+                  <span>
+                    {formatMessage(t.today.dailyStressSummary, {
+                      days: dailyStressChartData.length,
+                      avg: periodAvgStress ?? "—",
+                    })}
+                  </span>
+                </div>
+                <div className="h-28 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={dailyStressChartData}>
+                      <XAxis
+                        dataKey="date"
+                        stroke="#64748B"
+                        fontSize={10}
+                        tickLine={false}
+                        axisLine={false}
+                        minTickGap={18}
+                      />
+                      <YAxis hide domain={[0, 100]} />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: "#10141B",
+                          border: "1px solid rgba(255,255,255,0.12)",
+                          borderRadius: "12px",
+                          fontSize: "12px",
+                        }}
+                        labelFormatter={(_label, payload) =>
+                          String(payload?.[0]?.payload?.fullDate ?? _label)
+                        }
+                        formatter={(val) => [`${val ?? 0} / 100`, t.today.stress]}
+                      />
+                      <Bar
+                        dataKey="avgStress"
+                        maxBarSize={18}
+                        radius={[4, 4, 0, 0]}
+                        shape={(props: BarShapeProps) => {
+                          const entry = props.payload as
+                            | { fill?: string; fillOpacity?: number }
+                            | undefined;
+                          return (
+                            <Rectangle
+                              {...props}
+                              fill={entry?.fill ?? "#2DD4BF"}
+                              fillOpacity={entry?.fillOpacity ?? 0.8}
+                            />
+                          );
+                        }}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </>
             ) : (
-              <div className="flex h-full items-center justify-center rounded-2xl border border-dashed border-white/10 text-xs text-slate-500">
-                {t.today.noIntradaySeries}
+              <div className="flex h-28 items-center justify-center rounded-2xl border border-dashed border-white/10 text-xs text-slate-500">
+                {t.today.noDailyStress}
               </div>
             )}
           </div>

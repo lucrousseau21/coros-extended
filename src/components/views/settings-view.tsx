@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Compass,
   Download,
-  Footprints,
   Globe,
   Link2,
   LogOut,
@@ -69,7 +68,6 @@ interface SettingsViewProps {
 }
 
 const SLEEP_PRESETS = [420, 450, 480, 510, 540] as const;
-const STEP_PRESETS = [6000, 8000, 10000, 12000, 15000] as const;
 
 function formatPresetHours(minutes: number): string {
   const h = Math.floor(minutes / 60);
@@ -332,78 +330,6 @@ export function SettingsView({
                         }`}
                       >
                         {formatPresetHours(mins)}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Steps Goal */}
-              <div className="carbon-subsurface rounded-2xl p-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
-                      <Footprints className="size-3.5 text-amber-400" />
-                      <span>{t.settings.stepsGoalLabel}</span>
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-slate-400">
-                      {t.settings.stepsGoalHint}
-                    </p>
-                  </div>
-
-                  <div className="flex w-full items-center justify-between gap-2.5 sm:w-auto sm:justify-end">
-                    <span className="font-mono text-base font-bold text-white tabular-nums">
-                      {preferences.stepsGoal.toLocaleString(intlLocale)}{" "}
-                      <span className="text-[11px] font-normal text-slate-400">
-                        {t.settings.stepsUnit}
-                      </span>
-                    </span>
-                    <GlassButtonGroup
-                      aria-label={t.settings.stepsGoalLabel}
-                      size="sm"
-                      material="clear"
-                    >
-                      <GlassButtonGroupItem
-                        aria-label={t.settings.decreaseStepsAria}
-                        disabled={preferences.stepsGoal <= 4000}
-                        onClick={() =>
-                          updatePreferences({
-                            stepsGoal: preferences.stepsGoal - 1000,
-                          })
-                        }
-                      >
-                        <Minus />
-                      </GlassButtonGroupItem>
-                      <GlassButtonGroupItem
-                        aria-label={t.settings.increaseStepsAria}
-                        disabled={preferences.stepsGoal >= 20000}
-                        onClick={() =>
-                          updatePreferences({
-                            stepsGoal: preferences.stepsGoal + 1000,
-                          })
-                        }
-                      >
-                        <Plus />
-                      </GlassButtonGroupItem>
-                    </GlassButtonGroup>
-                  </div>
-                </div>
-
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {STEP_PRESETS.map((steps) => {
-                    const active = preferences.stepsGoal === steps;
-                    return (
-                      <button
-                        key={steps}
-                        type="button"
-                        onClick={() => updatePreferences({ stepsGoal: steps })}
-                        className={`min-h-8 cursor-pointer rounded-full px-3 py-1.5 font-mono text-xs font-semibold transition-colors ${
-                          active
-                            ? "bg-amber-500/25 text-amber-200 ring-1 ring-amber-400/50"
-                            : "bg-white/[0.05] text-slate-400 hover:bg-white/[0.1] hover:text-slate-200"
-                        }`}
-                      >
-                        {steps / 1000}k
                       </button>
                     );
                   })}

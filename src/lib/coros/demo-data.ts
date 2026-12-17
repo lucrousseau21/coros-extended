@@ -22,13 +22,21 @@ function isoDateDaysAhead(daysAhead: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+function shiftIsoDateFrom(anchorIso: string, deltaDays: number): string {
+  const d = new Date(`${anchorIso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + deltaDays);
+  return d.toISOString().slice(0, 10);
+}
+
 export function buildDemoDashboard(
   selectedDate?: string,
   locale: Locale = "fr",
+  historyDays = 14,
 ): DashboardPayload {
   const isEn = locale === "en";
   const today = isoDateDaysAgo(0);
   const activeDate = selectedDate || today;
+  const clampedDays = Math.max(1, Math.min(365, Math.round(historyDays)));
 
   const sleepDays = [
     {
@@ -236,15 +244,24 @@ export function buildDemoDashboard(
     { date: today, bpm: 68 },
   ];
 
-  const stressDays = [
-    { date: isoDateDaysAgo(6), avgStress: 29 },
-    { date: isoDateDaysAgo(5), avgStress: 34 },
-    { date: isoDateDaysAgo(4), avgStress: 44 },
-    { date: isoDateDaysAgo(3), avgStress: 24 },
-    { date: isoDateDaysAgo(2), avgStress: 31 },
-    { date: isoDateDaysAgo(1), avgStress: 38 },
-    { date: today, avgStress: 26 },
+  const DEMO_RECENT_STRESS = [29, 34, 44, 24, 31, 38, 26];
+  const DEMO_OLDER_STRESS_CYCLE = [
+    22, 28, 35, 41, 25, 19, 32, 48, 30, 23, 37, 54, 27, 21,
   ];
+  const stressDays = Array.from({ length: clampedDays }, (_, idx) => {
+    const daysAgoFromAnchor = clampedDays - 1 - idx;
+    const date = shiftIsoDateFrom(activeDate, -daysAgoFromAnchor);
+    const avgStress =
+      daysAgoFromAnchor < DEMO_RECENT_STRESS.length
+        ? DEMO_RECENT_STRESS[DEMO_RECENT_STRESS.length - 1 - daysAgoFromAnchor]
+        : DEMO_OLDER_STRESS_CYCLE[
+            (daysAgoFromAnchor - DEMO_RECENT_STRESS.length) %
+              DEMO_OLDER_STRESS_CYCLE.length
+          ];
+    const minStress = Math.max(8, avgStress - 13 - (idx % 4));
+    const maxStress = Math.min(92, avgStress + 24 + ((idx * 3) % 11));
+    return { date, avgStress, minStress, maxStress };
+  });
 
   const stressTimeline = [
     { time: "06:00", value: 14, zone: "rest" as const },

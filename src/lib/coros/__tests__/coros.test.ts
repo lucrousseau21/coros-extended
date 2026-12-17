@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { buildDemoDashboard } from "../demo-data";
 import {
   computeBiometricHero,
+  computeDailyStressSeries,
   getOptimalStrainWindow,
   getRecoveryTier,
+  getStressZone,
 } from "../metrics";
 import {
   parseActivityDetail,
@@ -15,6 +18,7 @@ import {
   parseSleepHrv,
   parseSleepOverview,
   parseSportRecords,
+  parseStressLevel,
   parseTrainingLoadAssessment,
 } from "../parsers";
 import {
@@ -228,6 +232,56 @@ Stress: Avg 16`;
     assert.equal(rhr[0].bpm, 51);
     assert.equal(rhr[1].date, "2026-11-14");
     assert.equal(rhr[1].bpm, 49);
+  });
+
+  it("parses daily stress levels (avg/min/max) and sorts chronologically", () => {
+    const stressText = `Stress Level — Last 14 days
+========================
+
+--- 20261213 ---
+Stress: Avg 26 | Min: 12 | Max: 64
+
+--- 20261207 ---
+Average Stress: 38
+Min Stress: 15
+Max Stress: 72`;
+
+    const parsed = parseStressLevel(stressText);
+    assert.deepEqual(parsed, [
+      { date: "2026-12-07", avgStress: 38, minStress: 15, maxStress: 72 },
+      { date: "2026-12-13", avgStress: 26, minStress: 12, maxStress: 64 },
+    ]);
+
+    const series = computeDailyStressSeries({
+      stressDays: parsed,
+      dailyHealth: [
+        { date: "2026-12-10", steps: 7100, avgStress: 55 },
+        { date: "2026-12-13", steps: 9200, avgStress: 30 },
+      ],
+      windowStart: "2026-12-07",
+      endDate: "2026-12-13",
+    });
+    assert.equal(series.length, 3);
+    assert.equal(series[0].date, "2026-12-07");
+    assert.equal(series[0].zone, "low");
+    assert.equal(series[1].date, "2026-12-10");
+    assert.equal(series[1].avgStress, 55);
+    assert.equal(series[1].zone, "medium");
+    assert.equal(series[2].date, "2026-12-13");
+    assert.equal(series[2].avgStress, 26); // stressDays wins over dailyHealth
+    assert.equal(series[2].minStress, 12);
+    assert.equal(series[2].zone, "low");
+
+    assert.equal(getStressZone(20), "rest");
+    assert.equal(getStressZone(35), "low");
+    assert.equal(getStressZone(60), "medium");
+    assert.equal(getStressZone(80), "high");
+
+    const demo14 = buildDemoDashboard("2026-12-17", "fr", 14);
+    const demo90 = buildDemoDashboard("2026-12-17", "fr", 90);
+    assert.equal(demo14.stressDays.length, 14);
+    assert.equal(demo90.stressDays.length, 90);
+    assert.equal(demo90.stressDays[89].date, "2026-12-17");
   });
 });
 
